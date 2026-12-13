@@ -1,6 +1,6 @@
 [package]
 name = "kizamubeam-core"
-version = "2.9.25"
+version = "2.9.26"
 description = "Rechenkern von KizamuBeam ohne Oberfläche: Bildverarbeitung, Rasterzeilen, G-Code"
 authors = ["Hanjo Winter"]
 license = "GPL-3.0-or-later"

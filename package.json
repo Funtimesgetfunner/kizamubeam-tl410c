@@ -1,6 +1,6 @@
 {
   "name": "kizamubeam",
-  "version": "2.9.25",
+  "version": "2.9.26",
   "author": "Hanjo Winter (https://github.com/negurvulkan)",
   "description": "Freie Laser-Software, angelehnt an die Bedienung von LightBurn (Prototyp)",
   "scripts": {
