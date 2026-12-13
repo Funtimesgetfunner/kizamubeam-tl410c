@@ -49,6 +49,20 @@ KizamuBeam misst, wie dunkel jedes Feld gegenüber dem blanken Material in den Z
 
 Wie der Materialtest verändert auch der Fokustest dein Dokument nie.
 
+## Achsen kalibrieren {#calibrate-axes}
+
+Kommen Teile in einer Richtung etwas zu lang oder zu kurz heraus, fährt die Achse nicht genau so weit wie befohlen. **Laser → Test und Kalibrieren → Achsen kalibrieren …** (auch im Werkzeugkasten) misst und korrigiert das:
+
+1. Der Dialog lasert vier kleine Kreuze A–D an den Ecken eines Rechtecks, standardmäßig 200 mm auseinander. **An Bett anpassen** macht das Muster so groß, wie dein Bett erlaubt: Je länger der Weg, desto genauer das Ergebnis. Nimm flaches, formstabiles Material; Pappe verzieht sich leicht.
+2. Miss **A–B** (X) und **A–C** (Y) mit Messschieber oder Stahllineal, von der Mitte eines Kreuzes zur Mitte des anderen (oder von einer Kante einer Linie zur gleichen Kante der anderen). So spielt die Schnittbreite keine Rolle.
+3. Trag die Werte ein. KizamuBeam zeigt den Fehler, zum Beispiel „−0,40 % (−0,40 mm auf 100 mm)“, und die korrigierten Schritte je mm: alter Wert × Soll ÷ Ist.
+4. Mit **Schritte je mm lesen** holt KizamuBeam den aktuellen Wert aus der Steuerung. Ein Knopf schreibt dann den neuen, nach einer Rückfrage, die auch den Befehl zum Zurücknehmen zeigt: `$100`/`$101` bei GRBL und grblHAL, `M92` und `M500` bei Marlin, `steps_per_mm` in der Konfigurationsdatei bei FluidNC (vorher mit Sicherung). Bei Smoothieware und Ruida nennt der Dialog den Faktor zum Eintragen von Hand.
+5. Lasere das Muster noch einmal und prüfe nach.
+
+Die Diagonalen **A–D** und **B–C** sind optional. Weichen sie voneinander ab, stehen X und Y nicht rechtwinklig. Das lässt sich nicht in der Steuerung einstellen: Richte das Portal mechanisch aus (bei Maschinen mit zwei Y-Motoren beide Seiten gleich weit, Riemen gleich gespannt).
+
+Bevor du die Schritte je mm änderst, prüfe Riemenspannung und die Madenschrauben der Riemenräder: Bei Riemenantrieb kommt ein kleiner Fehler meist aus der Mechanik.
+
 ## Passung kalibrieren {#calibrate-fit}
 
 Steckteile passen nur, wenn Kerf und Spiel stimmen. **Laser → Test und Kalibrieren → Passung kalibrieren …** (auch im Werkzeugkasten und im Fenster Material) legt Testteile auf einer neuen Seite an:

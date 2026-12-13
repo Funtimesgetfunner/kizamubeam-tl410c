@@ -49,6 +49,20 @@ KizamuBeam measures how dark each cell is against the bare material in the gaps,
 
 Like the material test, the focus test never touches your document.
 
+## Calibrate axes {#calibrate-axes}
+
+If parts come out slightly too long or too short in one direction, the axis does not travel exactly as far as commanded. **Laser → Tests and Calibration → Calibrate axes …** (also in the Toolbox) measures and corrects that:
+
+1. The dialog lasers four small crosses A–D at the corners of a rectangle, 200 mm apart by default. **Fit to bed** makes the pattern as large as your bed allows: the longer the distance, the more accurate the result. Use flat, stable material; cardboard warps easily.
+2. Measure **A–B** (X) and **A–C** (Y) with calipers or a steel rule, from the centre of one cross to the centre of the other (or from one edge of a line to the same edge of the other line). That way the kerf does not matter.
+3. Enter the values. KizamuBeam shows the error, for example “−0.40 % (−0.40 mm per 100 mm)”, and the corrected steps per mm: old value × target ÷ measured.
+4. With **Read steps per mm**, KizamuBeam reads the current value from the controller. A button then writes the new one, after a confirmation that also shows the command to undo it: `$100`/`$101` on GRBL and grblHAL, `M92` and `M500` on Marlin, `steps_per_mm` in the configuration file on FluidNC (a backup is kept first). For Smoothieware and Ruida the dialog tells you the factor to apply by hand.
+5. Laser the pattern again and check.
+
+The diagonals **A–D** and **B–C** are optional. If they differ, X and Y are not at a right angle. That cannot be fixed in the controller: square the gantry mechanically (on machines with two Y motors, both sides equally far, belts equally tight).
+
+Before you change the steps per mm, check belt tension and the grub screws on the pulleys: on belt-driven machines, a small error usually comes from the mechanics.
+
 ## Calibrate fit
 
 Slot-together parts only fit when kerf and clearance are right. **Laser → Tests and Calibration → Calibrate Fit …** (also in the Toolbox and in the Material window) creates test parts on a new page:

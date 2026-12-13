@@ -67,6 +67,7 @@ import { buildLibraryPanel, openAddSelectionDialog } from './libraryPanel';
 import { buildCheckPanel, openCheck } from './checkPanel';
 import { openCalibrateDialog } from './calibrateDialog';
 import { openFocusTestDialog } from './focustestDialog';
+import { openAxisCalDialog } from './axiscalDialog';
 import { openPrintCutDialog } from './printcutDialog';
 import { openGenerator } from './generators/run';
 import { openJigFillDialog } from './jigFillDialog';
@@ -430,6 +431,7 @@ function buildMenu(ed: Editor) {
         [t('Materialtest auswerten …'), 'testphoto', () => openTestPhotoDialog(ed)],
         [t('Fokustest …'), 'focustest', () => openFocusTestDialog(ed)],
         [t('Passung kalibrieren …'), 'calibrate', () => openCalibrateDialog(ed)],
+        [t('Achsen kalibrieren …'), 'axiscal', () => openAxisCalDialog(ed)],
       ] },
       { sub: t('Fernsteuerung'), items: [
         [t('Host-Modus …'), '', () => openRemoteHostDialog(ed)],
@@ -791,6 +793,7 @@ function buildBars(ed: Editor) {
     { id: 'focustest', cat: L, icon: 'focus', short: t('Fokus'), label: t('Fokustest: richtigen Abstand zwischen Laserkopf und Material finden'), run: () => openFocusTestDialog(ed) },
     { id: 'printcut', cat: L, icon: 'printcut', short: t('Print and Cut'), label: t('Print and Cut: gedrucktes Blatt an Passermarken einmessen und passgenau schneiden'), run: () => openPrintCutDialog(ed) },
     { id: 'calibrate', cat: L, icon: 'calibrate', short: t('Passung'), label: t('Passung kalibrieren: Schnittfuge und Steckspiel für ein Material ermitteln'), run: () => openCalibrateDialog(ed) },
+    { id: 'axiscal', cat: L, icon: 'axiscal', short: t('Achsen'), label: t('Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen'), run: () => openAxisCalDialog(ed) },
     { id: 'devsettings', cat: L, icon: 'devsettings', label: t('Geräteeinstellungen'), run: () => openDeviceDialog(ed) },
     { id: 'devices', cat: L, icon: 'devices', short: t('Geräte'), label: t('Geräte …'), run: () => openDevicesDialog(ed) },
     { id: 'rotary', cat: L, icon: 'rotary', short: t('Rotary'), label: t('Drehachse (Rotary) …'), run: () => openRotaryDialog() },

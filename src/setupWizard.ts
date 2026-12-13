@@ -11,10 +11,10 @@ import { isTauri, machine, PortInfo } from './machine';
 import { addDevice, deviceList, device, frameJob, JobSource, openDeviceDialog, openPreview, onDeviceChange, patchDevice, runBlocker, selectDevice, startJob } from './laser';
 import { defaultImageLayer } from './model';
 import {
-  buildTestJob, checkConfig, DEFAULT_TEST_JOB, detectFirmware, directionFix, emptyFacts, Facts, Finding, Fix, homingAllowed, machineFacts, parseFluidConfig, parseGrblSettings,
-  parseMarlin, ruidaCard, stepsFix, Switches, switchesOf, TestJobOptions,
+  buildTestJob, checkConfig, DEFAULT_TEST_JOB, detectFirmware, directionFix, distanceOk, emptyFacts, Facts, Finding, Fix, homingAllowed, machineFacts,
+  readSettings as readControllerSettings, ruidaCard, stepsFix, Switches, switchesOf, TestJobOptions,
 } from './setup';
-import { parseConfigFile } from './fluidnc';
+import { sendFirmwareFix } from './firmwareFix';
 import { t, tBackend } from './i18n';
 
 const OFFERED_KEY = 'kizamubeam.setupOffered';
@@ -231,17 +231,7 @@ export function openSetupWizard(ed: Editor) {
 
   // ---------- 2. Erkennen ----------
 
-  async function readSettings() {
-    const k = facts.fw ?? device.fw;
-    // Ruida: die Anbindung beantwortet $$ mit dem Arbeitsbereich aus der Steuerung ($130/$131)
-    if (k === 'ruida') facts.grbl = parseGrblSettings(await query(['$$'], 4000));
-    else if (k === 'fluidnc') {
-      facts.fluid = parseFluidConfig(await query(['$CD'], 5000));
-      facts.fluidFile = parseConfigFile(await query(['$Config/Filename'])) ?? undefined;
-      facts.grbl = parseGrblSettings(await query(['$$']));
-    } else if (k === 'grbl' || k === 'grblhal') facts.grbl = parseGrblSettings(await query(['$$']));
-    else if (k === 'marlin') facts.marlin = parseMarlin(await query(['M211', 'M503'], 3000));
-  }
+  const readSettings = () => readControllerSettings(facts, facts.fw ?? device.fw, query);
 
   async function detect() {
     if (!machine.connected || detecting) return;
@@ -313,17 +303,7 @@ export function openSetupWizard(ed: Editor) {
 
   async function applyFix(fix: Fix) {
     if (fix.send) {
-      if (machine.running) return;
-      const msg =
-        t('Diese Befehle werden an die Steuerung gesendet und dort dauerhaft gespeichert:') + '\n\n' + fix.send.join('\n') +
-        (fix.undo ? '\n\n' + t('Zurücknehmen lässt sich die Änderung mit:') + '\n' + fix.undo.join('\n') : '') + '\n\n' + t('Jetzt senden?');
-      if (!confirm(msg)) return;
-      // FluidNC: Stand vor dem Speichern sichern (Laser → FluidNC → Konfiguration → Sicherungen)
-      if (fix.send.some((l) => l.startsWith('$CD=')) && machine.fluid)
-        (await import('./fluidncDialog')).addBackup(machine.fluid.text, machine.fluid.file, t('vor „{fix}“', { fix: fix.label }));
-      for (const l of fix.send) await machine.send(l);
-      if (fix.undo) machine.log(t('Zum Zurücknehmen: {cmds}', { cmds: fix.undo.join(' · ') }));
-      await new Promise((r) => setTimeout(r, 300));
+      if (!(await sendFirmwareFix(fix))) return;
       await readSettings();
     } else if (fix.app) {
       const fwChange = fix.app.fw && fix.app.fw !== device.fw;
@@ -485,11 +465,12 @@ export function openSetupWizard(ed: Editor) {
           connBtn(t('Zurückfahren'), () => move(X ? -MEASURE : 0, X ? 0 : -MEASURE), canMove, 'btn small'),
           h('label', {}, t('gemessen (mm)')), meas,
         ),
+        para(t('Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …'), 'note'),
       );
       const m = measured[axis];
       if (m !== undefined) {
         const res = stepsFix(axis, MEASURE, m, facts);
-        if (Math.abs(m - MEASURE) <= MEASURE * 0.005) details.append(findingEl({ id: 'steps', level: 'ok', title: t('Der Weg stimmt'), text: '' }));
+        if (distanceOk(MEASURE, m)) details.append(findingEl({ id: 'steps', level: 'ok', title: t('Der Weg stimmt'), text: '' }));
         else
           details.append(findingEl({
             id: 'steps', level: 'warn', title: t('Gefahren: {m} mm statt {d} mm', { m, d: MEASURE }),

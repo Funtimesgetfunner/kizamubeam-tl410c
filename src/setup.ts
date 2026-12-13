@@ -3,7 +3,7 @@
 // Grundsatz: Vorschläge für die Firmware werden nur angezeigt; gesendet wird erst nach einem Klick der Person.
 import type { Device, Firmware } from './gcode';
 import { FIRMWARES } from './gcode';
-import { coolantPins, directionPinPath, invertPin, saveCmd, setCmd } from './fluidnc';
+import { coolantPins, directionPinPath, invertPin, parseConfigFile, saveCmd, setCmd } from './fluidnc';
 import { t } from './i18n';
 import { defaultCutSettings, Doc, Layer, newDoc, translate } from './model';
 
@@ -449,12 +449,40 @@ export function stepsFix(axis: 'x' | 'y', commanded: number, measured: number, f
   const old = axis === 'x' ? mf.steps.x : mf.steps.y;
   const steps = Math.round(((old * commanded) / measured) * 1000) / 1000;
   const reg = axis === 'x' ? 100 : 101;
+  const label = t('Schritte je mm für {axis} auf {steps} setzen', { axis: axis.toUpperCase(), steps });
+  const fluidKey = `axes/${axis}/steps_per_mm`;
   const fix: Fix | null = grblLike(facts.fw)
-    ? { label: t('Schritte je mm für {axis} auf {steps} setzen', { axis: axis.toUpperCase(), steps }), send: [`$${reg}=${steps}`], undo: [`$${reg}=${old}`] }
+    ? { label, send: [`$${reg}=${steps}`], undo: [`$${reg}=${old}`] }
     : facts.fw === 'marlin'
-      ? { label: t('Schritte je mm für {axis} auf {steps} setzen', { axis: axis.toUpperCase(), steps }), send: [`M92 ${axis.toUpperCase()}${steps}`, 'M500'], undo: [`M92 ${axis.toUpperCase()}${old}`, 'M500'] }
-      : null;
+      ? { label, send: [`M92 ${axis.toUpperCase()}${steps}`, 'M500'], undo: [`M92 ${axis.toUpperCase()}${old}`, 'M500'] }
+      : facts.fw === 'fluidnc' && facts.fluid[fluidKey] !== undefined
+        ? fluidFix(facts, label, { [fluidKey]: String(steps) })
+        : null;
   return { steps, fix };
+}
+
+/**
+ * Does the measured distance match the commanded one? Allowed: 0.05 % of the distance, at least 0.05 mm
+ * (about what calipers or a good steel rule still resolve). A 0.4 % error must not pass as correct.
+ */
+export const distanceOk = (commanded: number, measured: number) => Math.abs(measured - commanded) <= Math.max(0.05, commanded * 0.0005);
+
+/** Relative error of an axis in percent: positive = the axis travels too far */
+export const distanceError = (commanded: number, measured: number) => ((measured - commanded) / commanded) * 100;
+
+/** Send commands and collect the answer lines (machine.query) */
+export type Query = (cmds: string[], ms?: number) => Promise<string[]>;
+
+/** Read the controller's settings for the given firmware into facts (read only, nothing is changed) */
+export async function readSettings(facts: Facts, fw: Firmware, query: Query): Promise<void> {
+  // Ruida: die Anbindung beantwortet $$ mit dem Arbeitsbereich aus der Steuerung ($130/$131)
+  if (fw === 'ruida') facts.grbl = parseGrblSettings(await query(['$$'], 4000));
+  else if (fw === 'fluidnc') {
+    facts.fluid = parseFluidConfig(await query(['$CD'], 5000));
+    facts.fluidFile = parseConfigFile(await query(['$Config/Filename'])) ?? undefined;
+    facts.grbl = parseGrblSettings(await query(['$$']));
+  } else if (grblLike(fw)) facts.grbl = parseGrblSettings(await query(['$$']));
+  else if (fw === 'marlin') facts.marlin = parseMarlin(await query(['M211', 'M503'], 3000));
 }
 
 // ---------- Testauftrag ----------

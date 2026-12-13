@@ -49,6 +49,20 @@ KizamuBeam misura quanto è scura ogni cella rispetto al materiale nudo negli sp
 
 Come il test del materiale, anche il test del fuoco non tocca mai il documento.
 
+## Calibrare gli assi {#calibrate-axes}
+
+Se i pezzi escono un po’ troppo lunghi o troppo corti in una direzione, l’asse non percorre esattamente la distanza comandata. **Laser → Test e calibrazione → Calibra assi …** (anche nella Casella degli strumenti) lo misura e lo corregge:
+
+1. La finestra incide quattro piccole croci A–D agli angoli di un rettangolo, a 200 mm di distanza per default. **Adatta al piano** rende il modello grande quanto il piano permette: più lunga è la distanza, più preciso è il risultato. Usa un materiale piano e stabile; il cartone si deforma facilmente.
+2. Misura **A–B** (X) e **A–C** (Y) con un calibro o un righello d’acciaio, dal centro di una croce al centro dell’altra (o da un bordo di una linea allo stesso bordo dell’altra). Così la larghezza del taglio non conta.
+3. Inserisci i valori. KizamuBeam mostra l’errore, per esempio “−0,40 % (−0,40 mm su 100 mm)”, e i passi per mm corretti: vecchio valore × previsto ÷ misurato.
+4. Con **Leggi passi per mm** KizamuBeam legge il valore attuale dal controller. Un pulsante scrive poi quello nuovo, dopo una conferma che mostra anche il comando per annullare: `$100`/`$101` su GRBL e grblHAL, `M92` e `M500` su Marlin, `steps_per_mm` nel file di configurazione su FluidNC (prima viene salvato un backup). Per Smoothieware e Ruida la finestra indica il fattore da applicare a mano.
+5. Incidi di nuovo il modello e verifica.
+
+Le diagonali **A–D** e **B–C** sono facoltative. Se sono diverse, X e Y non sono ad angolo retto. Questo non si corregge nel controller: metti in squadra il portale meccanicamente (sulle macchine con due motori Y, entrambi i lati alla stessa distanza, cinghie tese allo stesso modo).
+
+Prima di cambiare i passi per mm, controlla la tensione delle cinghie e i grani delle pulegge: sulle macchine a cinghia un piccolo errore di solito viene dalla meccanica.
+
 ## Calibrare l’accoppiamento {#calibrate-fit}
 
 I pezzi a incastro si accoppiano solo se kerf e gioco sono giusti. **Laser → Test e calibrazione → Calibra accoppiamento …** (anche nella Casella degli strumenti e nella finestra Materiale) crea pezzi di prova su una nuova pagina:

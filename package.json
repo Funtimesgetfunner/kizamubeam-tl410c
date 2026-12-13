@@ -106,6 +106,7 @@
     "test:barcode": "node scripts/run-ts.mjs scripts/barcode-test.ts",
     "test:model3d": "node scripts/run-ts.mjs scripts/model3d-test.ts",
     "test:focus": "node scripts/run-ts.mjs scripts/focustest-test.ts",
+    "test:axiscal": "node scripts/run-ts.mjs scripts/axiscal-test.ts",
     "test:vecformats": "node scripts/run-ts.mjs scripts/vecformats-test.ts",
     "test:printcut": "node scripts/run-ts.mjs scripts/printcut-test.ts",
     "test:print": "node scripts/run-ts.mjs scripts/print-test.ts",
