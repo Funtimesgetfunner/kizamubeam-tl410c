@@ -63,7 +63,8 @@ export async function openText(filterName: string, extensions: string[]): Promis
 }
 
 /** Projekt des aktiven Tabs speichern; stille Wiederholung ohne Dialog, wenn der Pfad bekannt ist (nur Desktop-App) */
-export async function saveProject(ed: Editor, saveAs = false) {
+/** Liefert true, wenn gespeichert wurde (false: Speichern-Dialog abgebrochen). */
+export async function saveProject(ed: Editor, saveAs = false): Promise<boolean> {
   const tab = ed.tab;
   const contents = ed.serialize({ cutSelected: device.cutSelected, jobOrigin: device.jobOrigin });
   const saved = ed.tabKey();
@@ -83,16 +84,16 @@ export async function saveProject(ed: Editor, saveAs = false) {
     ed.emit('tool');
     ed.onTabsChange?.();
     ed.scheduleSave();
-    return;
+    return true;
   }
-  await saveProjectDialog(ed, tab, contents, saved);
+  return saveProjectDialog(ed, tab, contents, saved);
 }
 
 /** Projekt über den Speichern-Dialog (bzw. Download) sichern; der Tab übernimmt Dateiname und Pfad */
-async function saveProjectDialog(ed: Editor, tab: ProjectTab, contents: string, saved: string) {
+async function saveProjectDialog(ed: Editor, tab: ProjectTab, contents: string, saved: string): Promise<boolean> {
   const startDir = resolveStartDir(loadAlwaysDefaultDirs(), loadDefaultSaveDir(), sessionSaveDir);
   const path = await saveTextAs(`${tab.name ?? t('projekt')}.kzb`, t('KizamuBeam-Projekt'), 'kzb', 'application/json', contents, startDir);
-  if (path === null) return;
+  if (path === null) return false;
   tab.name = tabNameFromPath(path);
   // Im Browser ist der „Pfad“ nur der Download-Name: kein stilles Speichern möglich
   tab.path = '__TAURI_INTERNALS__' in window ? path : null;
@@ -102,6 +103,7 @@ async function saveProjectDialog(ed: Editor, tab: ProjectTab, contents: string, 
   else tab.changed = false;
   ed.onTabsChange?.();
   ed.scheduleSave();
+  return true;
 }
 
 /** Text mit der echten Schrift messen (für bearbeitbaren Text aus LightBurn-Projekten) */

@@ -5,6 +5,7 @@ const out = 'artifacts/contour-offset-exclusions-browser';
 await mkdir(out, { recursive: true });
 await build({ stdin: { resolveDir: process.cwd(), loader: 'ts', contents: `
 import { Editor } from './src/editor';
+import { setConfirmHandler } from './src/confirmDialog';
 import { newDoc, newId, defaultLayer } from './src/model';
 import { History } from './src/history';
 import { openContourOffsetDialog } from './src/contourOffsetDialog';
@@ -64,10 +65,10 @@ window.runFeatureChecks = async () => {
   check(ed.outlinePreview.inspected?.length===1 && !ed.outlinePreview.removed?.length,'hovering a remainder locates it without requesting removal');
   remainder.click();
  check(ed.outlinePreview.removed?.length===1,'selected removal has orange preview');
- const savedConfirm=window.confirm,prompts=[];
- window.confirm=message=>{prompts.push(message);return false};dlg.querySelector('.primary').click();
+ const prompts=[];
+ setConfirmHandler(message=>{prompts.push(message);return false});dlg.querySelector('.primary').click();await settle();
  check(dlg.open&&ed.state()===original,'declined removal makes no mutation');
- window.confirm=message=>{prompts.push(message);return true};dlg.querySelector('.primary').click();await settle();window.confirm=savedConfirm;
+ setConfirmHandler(message=>{prompts.push(message);return true});dlg.querySelector('.primary').click();await settle();setConfirmHandler(null);
  check(prompts.some(p=>p.includes('Layer-Kerf')),'new closure requires Kerf acknowledgment');
  check(readContourOffset(ed.sel[0].shape)?.trimmed?.length===1,'confirmed remainder removal persisted');
  check(readContourOffset(ed.sel[0].shape)?.result[0].closed,'open-span loop becomes formally closed');
@@ -125,9 +126,9 @@ window.runFeatureChecks = async () => {
   ed.doc.objs=[tiny];ed.setSel([tiny]);await settle();const tinyBefore=ed.state();
   openContourOffsetDialog(ed);await settle();dlg=document.querySelector('dialog');dlg.querySelector('#contour-offset-contours input').click();
   check(dlg.querySelector('[role=status]').textContent.includes('Fertigung prüfen'),'tiny result displays manufacturability warning before apply');
-  window.confirm=()=>false;dlg.querySelector('.primary').click();
+  setConfirmHandler(()=>false);dlg.querySelector('.primary').click();await settle();
   check(dlg.open&&ed.state()===tinyBefore&&ed.history.position===0,'declining tiny-result confirmation preserves document');
-  window.confirm=()=>true;dlg.querySelector('.primary').click();await settle();window.confirm=savedConfirm;
+  setConfirmHandler(()=>true);dlg.querySelector('.primary').click();await settle();setConfirmHandler(null);
   check(!!readContourOffset(ed.sel[0].shape),'explicitly confirmed small result remains available, not silently deleted');
    ed.doUndo();check(ed.state()===tinyBefore,'tiny-result apply undo restores original');
    ed.doc=newDoc();ed.history=new History();
@@ -165,9 +166,9 @@ window.runFeatureChecks = async () => {
    dlg.querySelector('#contour-offset-assembly').click();
    check(!dlg.querySelector('.primary').disabled,'explicit assembly host makes mixed-source exclusion applicable');
    check(ed.outlinePreview.subs.filter(s=>s.closed).length===1,'one common closed ring is previewed, not separate duplicate cuts');
-   const assemblyPrompts=[];window.confirm=message=>{assemblyPrompts.push(message);return false};dlg.querySelector('.primary').click();
+   const assemblyPrompts=[];setConfirmHandler(message=>{assemblyPrompts.push(message);return false});dlg.querySelector('.primary').click();await settle();
    check(ed.state()===assemblyBefore&&ed.history.position===0&&dlg.open,'declining output-host confirmation preserves all original objects');
-   window.confirm=message=>{assemblyPrompts.push(message);return true};dlg.querySelector('.primary').click();await settle();window.confirm=savedConfirm;
+   setConfirmHandler(message=>{assemblyPrompts.push(message);return true});dlg.querySelector('.primary').click();await settle();setConfirmHandler(null);
    const ra=readContourOffset(ed.doc.objs.find(o=>o.id===aa.id).shape),rb=readContourOffset(ed.doc.objs.find(o=>o.id===bb.id).shape);
    check(ra?.result.length===0&&rb?.result.filter(p=>p.closed).length===1,'nonhost source contributes no duplicate output and selected host owns closed ring');
    check(ra?.edits.every(e=>e.outputOwner===bb.id)&&rb?.edits.every(e=>e.outputOwner===bb.id),'participating recipes persist identical explicit output owner');

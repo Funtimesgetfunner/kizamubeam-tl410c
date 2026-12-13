@@ -11,6 +11,7 @@ import { openMaterialTestDialog } from './materialtest';
 import { openTestPhotoDialog } from './testphotoDialog';
 import { openCalibrateDialog } from './calibrateDialog';
 import { dec, t, tn } from './i18n';
+import { confirmAsync } from './confirmDialog';
 
 type EntryDraft = Omit<MaterialEntry, 'id'>;
 
@@ -95,10 +96,10 @@ export function materialTab(ed: Editor): HTMLElement {
       { heading: t('Neuer Eintrag aus Layer {layer}', { layer: layerLabel(i) }), imgChoice: imgs },
     );
   };
-  const updateFromLayer = (e: MaterialEntry) => {
+  const updateFromLayer = async (e: MaterialEntry) => {
     const i = target();
     const L = ed.layer(i);
-    if (!confirm(t('„{entry}“ mit den Einstellungen von Layer {layer} überschreiben?\n\n{settings}', { entry: entryLabel(e), layer: layerLabel(i), settings: settingsSummary(L) }))) return;
+    if (!await confirmAsync(t('„{entry}“ mit den Einstellungen von Layer {layer} überschreiben?\n\n{settings}', { entry: entryLabel(e), layer: layerLabel(i), settings: settingsSummary(L) }))) return;
     library.update(e.id, entryFromLayer(L, !!e.img || hasImages(i)));
     if (L.material !== e.id) ed.updateLayer(i, { material: e.id });
   };
@@ -193,7 +194,9 @@ export function materialTab(ed: Editor): HTMLElement {
           const { id: _id, ...rest } = sel;
           selected = library.add({ ...rest, title: rest.title ? t('{name} (Kopie)', { name: rest.title }) : t('(Kopie)') }).id;
         }, !!sel),
-        btn(t('Löschen'), t('Eintrag aus der Bibliothek entfernen'), () => sel && confirm(t('„{entry}“ löschen?', { entry: entryLabel(sel) })) && library.remove(sel.id), !!sel),
+        btn(t('Löschen'), t('Eintrag aus der Bibliothek entfernen'), async () => {
+          if (sel && await confirmAsync(t('„{entry}“ löschen?', { entry: entryLabel(sel) }))) library.remove(sel.id);
+        }, !!sel),
       ];
     };
     const buttons = h('div', { class: 'mat-buttons' }, ...entryButtons());

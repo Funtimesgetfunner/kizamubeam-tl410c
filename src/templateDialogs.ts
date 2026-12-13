@@ -10,6 +10,7 @@ import { ensurePacks, packTemplates } from './packs';
 import { parseCsv } from './vartext';
 import type { ProjectParam } from './params';
 import { paramControl } from './paramsPanel';
+import { confirmAsync } from './confirmDialog';
 import {
   canSlide, defaultTemplate, deleteTemplate, guessColumns, hasTemplateFolder, initialSeriesTable, pasteIntoTable, squareTable, tableRows, tableToCsv, LibraryEntry, listTemplates, normalizeTemplate, openTemplateFolder, readTemplate,
   TEMPLATE_EXT, TemplateField, TemplateInfo, templateFields, templateFileName, templateJson, writeTemplate,
@@ -89,7 +90,7 @@ export function openSaveTemplateDialog(ed: Editor) {
       const json = contents();
       const file = templateFileName(info().title);
       const exists = (await listTemplates()).some((e) => e.file.toLowerCase() === file.toLowerCase());
-      if (exists && !confirm(t('Es gibt schon eine Vorlage „{name}“. Ersetzen?', { name: info().title }))) return;
+      if (exists && !await confirmAsync(t('Es gibt schon eine Vorlage „{name}“. Ersetzen?', { name: info().title }))) return;
       await writeTemplate(file, json, true);
       hint(ed, t('Vorlage „{name}“ gespeichert. Datei → Neu aus Vorlage … legt Projekte damit an.', { name: info().title }));
       dlg.close();
@@ -155,7 +156,7 @@ export async function openTemplateLibrary(ed: Editor) {
         class: 'small tpl-del',
         title: t('Vorlage löschen'),
         onclick: async () => {
-          if (!confirm(t('Vorlage „{name}“ löschen?', { name: e.info.title }))) return;
+          if (!await confirmAsync(t('Vorlage „{name}“ löschen?', { name: e.info.title }))) return;
           try {
             await deleteTemplate(e.file);
             await refresh();

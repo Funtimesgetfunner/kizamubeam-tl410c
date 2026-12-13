@@ -11,6 +11,8 @@ const out = resolve(root, 'artifacts/local-prototypes/editor-browser');
 await mkdir(out, { recursive: true });
 const bundle = await build({ absWorkingDir: root, stdin: { resolveDir: root, loader: 'ts', contents: `
 import { Editor } from './src/editor';
+import { setConfirmHandler } from './src/confirmDialog';
+const confirmTick=()=>new Promise(r=>setTimeout(r,0));
 import { newId } from './src/model';
 import { installEditorContext } from './src/editorContext';
 import { openVectorFitDialog } from './src/vectorDialog';
@@ -160,14 +162,14 @@ check(ed.history.position===1,'apply creates exactly one undo step');
 const applied=ed.state();openSlotFeaturesDialog(ed);dlg=document.querySelector('.slot-features-dialog');await ready(dlg);
 set(dlg,'#slot-group-width',6.2);await ready(dlg);await close(dlg,()=>dlg.close());check(ed.state()===applied&&ed.history.position===1,'cancel discards group changes');
 openSlotFeaturesDialog(ed);dlg=document.querySelector('.slot-features-dialog');await ready(dlg);
-let resetPrompt='';const confirmReset=window.confirm;try{window.confirm=message=>{resetPrompt=message;return false;};click(dlg,'#slot-restore-source');}finally{window.confirm=confirmReset;}
+let resetPrompt='';try{setConfirmHandler(message=>{resetPrompt=message;return false;});click(dlg,'#slot-restore-source');await confirmTick();}finally{setConfirmHandler(null);}
 check(dlg.open&&!!tree(dlg,'slot')&&ed.state()===applied,'declining Originalform preserves features and document');
-try{window.confirm=message=>{resetPrompt=message;return true;};click(dlg,'#slot-restore-source');}finally{window.confirm=confirmReset;}await ready(dlg);
+try{setConfirmHandler(message=>{resetPrompt=message;return true;});click(dlg,'#slot-restore-source');await confirmTick();}finally{setConfirmHandler(null);}await ready(dlg);
 check(/Ausklinkungen/.test(resetPrompt)&&/Spiegelungen/.test(resetPrompt)&&/Gruppen/.test(resetPrompt)&&/Konstruktionshilfen/.test(resetPrompt),'Originalform confirmation names all cleared feature kinds');
 check(dlg.open&&!tree(dlg,'slot')&&!tree(dlg,'helper')&&ed.state()===applied&&ed.history.position===1,'Originalform stages reset without closing or editing document');
 await close(dlg,()=>dlg.close());check(ed.state()===applied,'Cancel discards staged Originalform reset');
 openSlotFeaturesDialog(ed);dlg=document.querySelector('.slot-features-dialog');await ready(dlg);
-try{window.confirm=()=>true;click(dlg,'#slot-restore-source');}finally{window.confirm=confirmReset;}await ready(dlg);
+try{setConfirmHandler(()=>true);click(dlg,'#slot-restore-source');await confirmTick();}finally{setConfirmHandler(null);}await ready(dlg);
 await close(dlg,()=>dlg.querySelector('.primary').click());check(ed.state()===before&&ed.history.position===2,'Apply Originalform restores exact original in one undo step');
 ed.doUndo();check(ed.state()===applied&&ed.history.position===1,'undo source restoration restores exact feature recipe');
 ed.doUndo();check(ed.state()===before&&ed.history.position===0,'feature apply undo restores exact source');
@@ -185,7 +187,7 @@ ed.doUndo();check(ed.state()===before,'helper-only Apply undo restores exact sou
 openSlotFeaturesDialog(ed);dlg=document.querySelector('.slot-features-dialog');await ready(dlg);click(dlg,'#slot-new');point(dlg,0,0);await ready(dlg);point(dlg,50,0);await ready(dlg);set(dlg,'#slot-distance',25);await ready(dlg);
 set(dlg,'#slot-corner',0);await ready(dlg);check(dlg.querySelector('.primary').disabled,'invalid edit blocks valid draft Apply');click(dlg,'#slot-revert');await ready(dlg);
 check(dlg.querySelector('#slot-distance').value==='25'&&dlg.querySelector('#slot-corner').value==='20','revert restores valid draft parameters');
-let prompts=0;const originalConfirm=window.confirm;try{window.confirm=()=>{prompts++;return false;};tree(dlg,'group').click();}finally{window.confirm=originalConfirm;}
+let prompts=0;try{setConfirmHandler(()=>{prompts++;return false;});tree(dlg,'group').click();await confirmTick();}finally{setConfirmHandler(null);}
 check(prompts===0&&tree(dlg,'slot').dataset.draft==='true','reverted draft survives group selection without discard prompt');
 tree(dlg,'slot').click();check(dlg.querySelector('#slot-distance').value==='25','reverted draft retains position after group selection');
 check(dlg.querySelectorAll('[role=treeitem][data-kind=slot]').length===1&&!dlg.querySelector('.primary').disabled,'reverted draft remains unique and applicable');
@@ -196,9 +198,9 @@ const beforeMove=ed.state();openSlotFeaturesDialog(ed);dlg=document.querySelecto
 click(dlg,'#slot-new-group');await ready(dlg);set(dlg,'#slot-group-name','Second browser group');set(dlg,'#slot-group-width',7);set(dlg,'#slot-group-depth',16);await ready(dlg);
 const groupRow=id=>dlg.querySelector('[role=treeitem][data-kind=group][data-id="'+id+'"]');const secondGroup=[...dlg.querySelectorAll('[role=treeitem][data-kind=group]')].find(r=>r.dataset.id!==firstGroup).dataset.id;
 const drop=(source,target,into)=>{const dataTransfer=new DataTransfer(),r=target.getBoundingClientRect();source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer}));target.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer,clientY:r.top+(into?12:1)}));};
-prompts=0;try{window.confirm=()=>{prompts++;return false;};drop(tree(dlg,'slot'),groupRow(secondGroup),true);}finally{window.confirm=originalConfirm;}
+prompts=0;try{setConfirmHandler(()=>{prompts++;return false;});drop(tree(dlg,'slot'),groupRow(secondGroup),true);await confirmTick();}finally{setConfirmHandler(null);}
 check(prompts===1&&tree(dlg,'slot').closest('[role=group]').getAttribute('aria-label')!=='Second browser group','declining DnD reassignment preserves original membership');
-prompts=0;try{window.confirm=()=>{prompts++;return true;};drop(tree(dlg,'slot'),groupRow(secondGroup),true);}finally{window.confirm=originalConfirm;}await ready(dlg);
+prompts=0;try{setConfirmHandler(()=>{prompts++;return true;});drop(tree(dlg,'slot'),groupRow(secondGroup),true);await confirmTick();}finally{setConfirmHandler(null);}await ready(dlg);
 check(prompts===1&&tree(dlg,'slot').closest('[role=group]').getAttribute('aria-label')==='Second browser group','confirmed DnD reassignment moves slot into target group');
 drop(groupRow(secondGroup),groupRow(firstGroup),false);await ready(dlg);check(tree(dlg,'group').dataset.id===secondGroup,'DnD group reorder changes displayed tree order');
 check(ed.state()===beforeMove,'DnD changes remain staged until Apply');await close(dlg,()=>dlg.querySelector('.primary').click());recipe=readSlotRecipe(ed.doc.objs[0].shape.params);slot=effectiveSlot(recipe,recipe.slots[0]);
@@ -266,7 +268,7 @@ check(Math.abs(parentFrame.center.x-25)<.01&&Math.abs(mirrorFrame.center.x-75)<.
 check(!JSON.stringify(recipe).includes('hidden')&&recipe.slots.length===2&&recipe.helpers.length===1,'visibility toggles do not enter persisted recipe');
 const mirrorState=ed.state();openSlotFeaturesDialog(ed);dlg=document.querySelector('.slot-features-dialog');await ready(dlg);check(row(mirrorId).getAttribute('aria-level')==='3','persisted mirror reopens nested');
 check([...dlg.querySelectorAll('.slot-feature-visibility')].every(b=>b.getAttribute('aria-pressed')==='true')&&fillCount(dlg)>0,'preview eyes reset on reopen without dropping saved geometry');
-try{window.confirm=()=>true;click(dlg,'#slot-restore-source');}finally{window.confirm=originalConfirm;}await ready(dlg);
+try{setConfirmHandler(()=>true);click(dlg,'#slot-restore-source');await confirmTick();}finally{setConfirmHandler(null);}await ready(dlg);
 check(dlg.open&&rows().length===0&&!tree(dlg,'helper')&&dlg.querySelectorAll('[role=treeitem][data-kind=group]').length===1&&ed.state()===mirrorState,'Originalform clears parent mirror helpers and custom groups only in staged window');
 await close(dlg,()=>dlg.close());check(ed.state()===mirrorState,'mirror reset Cancel leaves recipe unchanged');
 ed.doUndo();check(ed.state()===before,'mirror Apply undo restores exact original');
@@ -432,9 +434,9 @@ await openOutlineDialog(ed);dlg=document.querySelector('.outline-dialog');
 await closed(dlg,()=>canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true})));
 check(ed.state()===before&&!ed.outlinePreview,'Escape on workspace cancels without document edits');
 await openOutlineDialog(ed);dlg=document.querySelector('.outline-dialog');dlg.querySelector('#outline-keep').checked=false;
-const confirm=window.confirm;window.confirm=()=>false;dlg.querySelector('.primary').click();
+setConfirmHandler(()=>false);dlg.querySelector('.primary').click();await confirmTick();
 check(ed.state()===before && dlg.open,'replacement cancellation leaves originals');
-window.confirm=()=>true;await closed(dlg,()=>dlg.querySelector('.primary').click());window.confirm=confirm;
+setConfirmHandler(()=>true);await closed(dlg,()=>dlg.querySelector('.primary').click());setConfirmHandler(null);
 check(ed.doc.objs.length===1 && ed.sel[0].shape.subs.length===1,'replace defaults to solid outer geometry');
 ed.doUndo();check(ed.state()===before,'replacement undo exact');
 await openOutlineDialog(ed);dlg=document.querySelector('.outline-dialog');ed.doc.objs[0].m[4]+=1;
@@ -510,12 +512,12 @@ openContourOffsetDialog(ed);dlg=document.querySelector('.outline-tool-window');
 await closed(dlg,()=>dlg.querySelector('.primary').click());
 check(leaf().shape.kind==='path'&&JSON.stringify(leaf().shape)===JSON.stringify(JSON.parse(before).doc.pages[0].objs[0].shape.children[0].shape),'removing recipe restores exact source');
 openContourOffsetDialog(ed);dlg=document.querySelector('.outline-tool-window');click();dlg.querySelector('#contour-offset-permanent').checked=true;
-const confirm=window.confirm;const stamp=ed.state();let prompts=0;
+const stamp=ed.state();let prompts=0;
 try {
-window.confirm=()=>{prompts++;return false;};dlg.querySelector('.primary').click();
+setConfirmHandler(()=>{prompts++;return false;});dlg.querySelector('.primary').click();await confirmTick();
 check(dlg.open&&ed.state()===stamp&&prompts===1,'permanent mode requires confirmation and decline is immutable');
-window.confirm=()=>true;await closed(dlg,()=>dlg.querySelector('.primary').click());
-}finally{window.confirm=confirm;}
+setConfirmHandler(()=>true);await closed(dlg,()=>dlg.querySelector('.primary').click());
+}finally{setConfirmHandler(null);}
 check(leaf().shape.kind==='path'&&leaf().shape.subs[1].nodes.some(n=>Math.abs(n.x-30.2)<.001),'confirmed bake writes paths in original leaf');
 ed.doUndo();check(ed.state()===stamp,'bake Undo restores pre-apply source');
 openContourOffsetDialog(ed);dlg=document.querySelector('.outline-tool-window');

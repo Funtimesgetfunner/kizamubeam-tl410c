@@ -10,6 +10,7 @@ import { defaultLayer } from './model';
 import { assessOffsetOutput } from './contourOffsetValidation';
 import { offsetContourSections, pickOffsetSections, toggleOffsetSection, type OffsetSection } from './contourOffsetSections';
 import { offsetAssemblyOutputConflict } from './editor/contourOffset';
+import { confirmAsync } from './confirmDialog';
 
 const open = new WeakSet<Editor>();
 const exclusionFailure = (error: unknown): string => {
@@ -519,9 +520,9 @@ export function openContourOffsetDialog(ed: Editor): void {
       h('button', { class: 'btn', onclick: () => { amounts.clear(); resetInterval(); refresh(); } }, t('Alle lokalen Versätze entfernen')),
       h('p', { class: 'note' }, t('Standard: Originalform und Versatzrezept bleiben gespeichert. Dauerhaftes Festschreiben ersetzt nur die Geometrie im jeweiligen Quellobjekt. Knotenbearbeitung oder Zusammenführen ist dafür nicht nötig.')),
       h('div', { class: 'dialog-buttons' }, h('button', { class: 'btn', onclick: () => dlg.close() }, t('Abbrechen')), apply));
-    apply.addEventListener('click', () => {
+    apply.addEventListener('click', async () => {
       if (apply.disabled) return;
-      if (permanent.checked && !confirm(t('Konturversatz dauerhaft in den Quellobjekten festschreiben? Betroffene Formen werden Pfade; gespeicherte Originaldefinitionen und Versatzrezepte entfallen. Rückgängig stellt sie wieder her.'))) return;
+      if (permanent.checked && !await confirmAsync(t('Konturversatz dauerhaft in den Quellobjekten festschreiben? Betroffene Formen werden Pfade; gespeicherte Originaldefinitionen und Versatzrezepte entfallen. Rückgängig stellt sie wieder her.'))) return;
       try {
         const activeAssemblies = [...assemblyOwners].filter(([key]) => amounts.has(key));
         const hostCounts = new Map<number, number>();
@@ -532,16 +533,18 @@ export function openContourOffsetDialog(ed: Editor): void {
           return t('{n} Konturen über Objekt {id}: Layer {layer}, Modus {mode}, Kerf {kerf} mm, Geschwindigkeit {speed}, Leistung {power} %.',
             { n, id, layer: layer.name, mode: layer.mode === 'line' ? t('Linie') : t('Füllen'), kerf: layer.kerf, speed: layer.speed, power: layer.power });
         }).join('\n');
-        if (activeAssemblies.length && !confirm(t('Gemeinsame geschlossene Konturen mit den angezeigten Einstellungen der gewählten Ausgabeobjekte erzeugen? Layer-Kerf, Füllen und Unterlayer wirken auf diese Ergebnisse. Ersetzte Quellabschnitte werden nicht zusätzlich ausgegeben.') +
+        if (activeAssemblies.length && !await confirmAsync(t('Gemeinsame geschlossene Konturen mit den angezeigten Einstellungen der gewählten Ausgabeobjekte erzeugen? Layer-Kerf, Füllen und Unterlayer wirken auf diese Ergebnisse. Ersetzte Quellabschnitte werden nicht zusätzlich ausgegeben.') +
           '\n\n' + outputSummary +
           (openSourceWarnings ? '\n\n' + t('Verbleibende Quellreste werden offene Linien ohne Layer-Kerf. Diese geänderte Ausgabewirkung ebenfalls bestätigen?') : ''))) return;
-        if (manufacturingWarnings && !confirm(t('Das Ergebnis enthält sehr kleine oder schmale Bereiche. Herstellbarkeit anhand von Material, Schnittfuge und Maschine prüfen. Trotzdem anwenden?'))) return;
-        if (removals.size && !confirm(t('Die orange markierten Reststücke aus dem Ergebnis entfernen? Die Originaldefinition bleibt im Rezept erhalten.'))) return;
+        if (manufacturingWarnings && !await confirmAsync(t('Das Ergebnis enthält sehr kleine oder schmale Bereiche. Herstellbarkeit anhand von Material, Schnittfuge und Maschine prüfen. Trotzdem anwenden?'))) return;
+        if (removals.size && !await confirmAsync(t('Die orange markierten Reststücke aus dem Ergebnis entfernen? Die Originaldefinition bleibt im Rezept erhalten.'))) return;
         const closureKerf = offsetClosureOwners(session.plan, session.sources, amounts, assemblyOwners).some(owner => {
           const id = session.leaves[owner].layer;
           return Math.abs((ed.doc.layers[id] ?? defaultLayer(id)).kerf) > 1e-12;
         });
-        if (closureKerf && !confirm(t('Neu geschlossene Konturen berücksichtigen den vorhandenen Layer-Kerf. Diese zusätzliche Ausgabewirkung bestätigen?'))) return;
+        if (closureKerf && !await confirmAsync(t('Neu geschlossene Konturen berücksichtigen den vorhandenen Layer-Kerf. Diese zusätzliche Ausgabewirkung bestätigen?'))) return;
+        // Die Rückfragen warten jetzt wirklich: wurde das Fenster inzwischen geschlossen, ist die Sitzung hinfällig
+        if (disposed) return;
         applying = true; ed.applyContourOffset(session, amounts, permanent.checked, permanent.checked,
           { exclusions, removeRemainders: removals, assemblyOwners, confirmedAssembly: true, confirmedOpenRemainders: openSourceWarnings, confirmedRemainderRemoval: true, confirmedClosureKerf: true, confirmedManufacturability: manufacturingWarnings }); dlg.close();
       } catch (error) { applying = false; info.textContent = error instanceof Error ? error.message : String(error); }

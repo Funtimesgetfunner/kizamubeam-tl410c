@@ -5,6 +5,7 @@ import { h } from './dom';
 import type { Editor } from './editor';
 import { t, tn } from './i18n';
 import { hasFontManager, refreshFonts, systemFonts } from './fonts';
+import { confirmAsync } from './confirmDialog';
 import {
   autoInstallFonts, CatalogFont, findFont, FontCategory, fontFavorites, fontsInDoc, missingFonts, parseCatalog, pickVariants, searchFonts,
   setAutoInstallFonts, setFontFavorite, styleInfo,
@@ -204,7 +205,7 @@ export async function openFontManager(ed: Editor) {
       buttons.push(h('button', {
         class: 'btn small',
         onclick: async () => {
-          if (!confirm(t('Schrift „{font}“ entfernen? Texte damit werden danach mit Roboto gezeichnet, bis die Schrift wieder installiert ist.', { font: o.family }))) return;
+          if (!await confirmAsync(t('Schrift „{font}“ entfernen? Texte damit werden danach mit Roboto gezeichnet, bis die Schrift wieder installiert ist.', { font: o.family }))) return;
           try {
             await invoke('font_remove', { family: o.family, kind: o.kind });
             faces.delete(o.family);

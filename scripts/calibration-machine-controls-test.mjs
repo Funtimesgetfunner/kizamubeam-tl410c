@@ -45,7 +45,12 @@ const machine = {
   async send(line) { calls.push(['send', line]); await sendWait; },
 };
 const jog = (x, y, f, axis = 'Y') => [`JOG X${x} ${axis}${y} F${f}`];
+let confirmations = 0;
+let confirmResult = true;
+const confirmationMessages = [];
 globalThis.__calibrationMocks = {
+  // confirmAsync ersetzt window.confirm (das in der Desktop-App ein Promise liefert)
+  confirmAsync: async (message) => { confirmations++; confirmationMessages.push(message); return confirmResult; },
   t: (key, values = {}) => (dictionary[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? `{${name}}`)),
   tBackend: (value) => value,
   h: (tag, props, ...children) => new Element(tag, props, children),
@@ -58,21 +63,18 @@ globalThis.__calibrationMocks = {
 const result = await build({
   entryPoints: ['src/calibrationMachineControls.ts'], bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'offline-doubles', setup(b) {
-    b.onResolve({ filter: /^\.\/(dom|gcode|laser|machine|i18n)$/ }, (args) => ({ path: args.path, namespace: 'offline' }));
+    b.onResolve({ filter: /^\.\/(dom|gcode|laser|machine|i18n|confirmDialog)$/ }, (args) => ({ path: args.path, namespace: 'offline' }));
     b.onLoad({ filter: /.*/, namespace: 'offline' }, (args) => {
       const names = {
         './i18n': ['t', 'tBackend'], './dom': ['h'], './gcode': ['FIRMWARES', 'jogLines', 'rotaryOn'],
         './laser': ['device', 'onDeviceChange', 'runBlocker'], './machine': ['isTauri', 'machine'],
+        './confirmDialog': ['confirmAsync'],
       }[args.path];
       return { contents: `export const {${names.join(',')}} = globalThis.__calibrationMocks;`, loader: 'js' };
     });
   } }],
 });
 const { calibrationMachineControls } = await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`);
-let confirmations = 0;
-let confirmResult = true;
-const confirmationMessages = [];
-globalThis.confirm = (message) => { confirmations++; confirmationMessages.push(message); return confirmResult; };
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 const emit = (type, extra = {}) => { for (const fn of listeners) fn({ type, ...extra }); };
 let invalidations = 0;

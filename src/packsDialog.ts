@@ -16,6 +16,7 @@ import { leaves, type Doc } from './model';
 import { pluginText, type PluginManifest } from './plugins/manifest';
 import { clearNetCache, netAllowed, netLog, netOff, setNetAllowed, setNetOff } from './plugins/net';
 import { netHostList } from './plugins/netUi';
+import { confirmAsync } from './confirmDialog';
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -396,7 +397,7 @@ export async function openPacksDialog(doc?: Doc, opts?: { loadCatalog?: () => Pr
       const used = partsUsing(doc, pack);
       const msg = t('Erweiterung „{name}“ entfernen? Unveränderte Materialien daraus verschwinden aus der Bibliothek, Geräte und Projekte bleiben.', { name: pack.name });
       const extra = used ? '\n\n' + tn('Im offenen Projekt stammt {n} Teil aus dieser Erweiterung. Es behält seine Form, lässt sich ohne sie aber nicht mehr bearbeiten.', 'Im offenen Projekt stammen {n} Teile aus dieser Erweiterung. Sie behalten ihre Form, lassen sich ohne sie aber nicht mehr bearbeiten.', used) : '';
-      if (!confirm(msg + extra)) return;
+      if (!await confirmAsync(msg + extra)) return;
       await removePack(file);
     };
     const result = h('div', { class: 'pack-card' + (ip.disabled ? ' disabled' : ''), tabIndex: 0, onclick: () => {

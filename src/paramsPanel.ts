@@ -10,6 +10,7 @@ import type { Obj } from './model';
 import { objLabel } from './objectsPanel';
 import { canSlide } from './templates';
 import { openSaveTemplateDialog } from './templateDialogs';
+import { confirmAsync } from './confirmDialog';
 
 const TYPES = (): [ParamType, string][] => [
   ['number', t('Zahl')],
@@ -222,8 +223,8 @@ export function openParamDialog(ed: Editor, p: ProjectParam, isNew = false) {
   };
   const del = h('button', {
     class: 'btn',
-    onclick: () => {
-      if (!isNew && users.length && !confirm(tn(
+    onclick: async () => {
+      if (!isNew && users.length && !await confirmAsync(tn(
         '„{name}“ wird in {n} Objekt benutzt. Platzhalter bleiben dann als Text stehen, Bauteile behalten ihren letzten Wert. Trotzdem löschen?',
         '„{name}“ wird in {n} Objekten benutzt. Platzhalter bleiben dann als Text stehen, Bauteile behalten ihren letzten Wert. Trotzdem löschen?',
         users.length, { name: p.name }))) return;

@@ -12,6 +12,7 @@ import { machine } from './machine';
 import { mul, Pt } from './model';
 import { findJigs, jigMarkCenters } from './jigUse';
 import { designToMachine, findMarks, Fit, FitMode, fitTransform, machineToDesign, makeMark, markCenter, markPlaces, minMarks, nextMarkNr } from './printcut';
+import { confirmAsync } from './confirmDialog';
 
 const KEY = 'kizamubeam.printcut';
 
@@ -76,12 +77,12 @@ export function openPrintCutDialog(ed: Editor) {
   };
   const markInfo = h('span', { class: 'muted' });
   const insertBtn = h('button', { class: 'btn', title: t('Drei Passermarken in L-Form um die Auswahl oder, ohne Auswahl, um das ganze Design setzen') }, t('Marken setzen')) as HTMLButtonElement;
-  insertBtn.addEventListener('click', () => {
+  insertBtn.addEventListener('click', async () => {
     const old = marks();
     const design = (ed.sel.length ? ed.doc.objs.filter((o) => ed.sel.includes(o)) : ed.doc.objs).filter((o) => !o.reg && !o.hidden);
     const box = boundsOf(design);
     if (!box) return say(t('Kein Design auf dieser Seite.'), true);
-    if (old.length && !confirm(t('Die vorhandenen Passermarken werden ersetzt.'))) return;
+    if (old.length && !await confirmAsync(t('Die vorhandenen Passermarken werden ersetzt.'))) return;
     ed.snapshot(t('Passermarken setzen'));
     ed.doc.objs = ed.doc.objs.filter((o) => !old.includes(o));
     old.forEach((o) => measured.delete(`o${o.id}`));
@@ -126,9 +127,11 @@ export function openPrintCutDialog(ed: Editor) {
   const dotOn = () => {
     if (dot && canMove()) pointerGCode(device, true, st.power).forEach((l) => machine.send(l));
   };
-  const setDot = (on: boolean) => {
+  const setDot = async (on: boolean) => {
     if (on && !canMove()) return say(t('Nicht verbunden.'), true);
-    if (on && !confirm(t('Der Laser wird mit {p} % im Stand eingeschaltet, um die Marke zu treffen. Schutzbrille tragen und nicht in den Strahl sehen. Auf Papier kann schon dabei ein Punkt entstehen.', { p: dec(String(st.power)) }))) return;
+    if (on && !await confirmAsync(t('Der Laser wird mit {p} % im Stand eingeschaltet, um die Marke zu treffen. Schutzbrille tragen und nicht in den Strahl sehen. Auf Papier kann schon dabei ein Punkt entstehen.', { p: dec(String(st.power)) }), { focus: 'cancel' })) return;
+    // Die Rückfrage wartet wirklich: Verbindung und Leerlauf danach noch einmal prüfen, bevor der Laser angeht
+    if (on && !canMove()) return say(t('Nicht verbunden.'), true);
     dot = on;
     if (machine.connected) pointerGCode(device, on, st.power).forEach((l) => machine.send(l));
     dotBtn.classList.toggle('primary', dot);

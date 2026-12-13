@@ -9,14 +9,11 @@ import { loadGroupedTabs, loadTabPages, tabColor } from './editor/tabs';
 import { openEditorContextMenu } from './editorContext';
 import type { ContextAction } from './contextMenu';
 import { openTabColorDialog } from './tabColorDialog';
+import { askUnsavedChanges, closeTabConfirmed } from './unsavedDialog';
 
-/** Tab i schließen, bei ungespeicherten Änderungen erst nachfragen */
-export function closeTabAsk(ed: Editor, i = ed.tabIndex) {
-  const tab = ed.tabs[i];
-  if (!tab) return;
-  if (i === ed.tabIndex) ed.updateChanged();
-  if (tab.changed && !confirm(t('„{name}“ hat ungespeicherte Änderungen. Trotzdem schließen?', { name: ed.tabTitle(tab) }))) return;
-  ed.closeTab(i);
+/** Tab i schließen, bei ungespeicherten Änderungen erst nachfragen (Verwerfen / Abbrechen / Speichern) */
+export function closeTabAsk(ed: Editor, i = ed.tabIndex): Promise<boolean> {
+  return closeTabConfirmed(ed, i, askUnsavedChanges, () => saveProject(ed));
 }
 
 /** S6: Seite p in Projekt i anwählen (wechselt bei Bedarf erst das Projekt) */
@@ -44,7 +41,7 @@ export function buildTabBar(ed: Editor) {
         // Mittlere Maustaste schließt den Tab
         if (e.button === 1) {
           e.preventDefault();
-          closeTabAsk(ed, i);
+          void closeTabAsk(ed, i);
         }
       },
       onclick: () => ed.switchTab(i),
@@ -72,7 +69,7 @@ export function buildTabBar(ed: Editor) {
         'aria-label': t('Tab schließen'),
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
-          closeTabAsk(ed, i);
+          void closeTabAsk(ed, i);
         },
       }, '×'),
     );
@@ -101,7 +98,7 @@ export function buildTabBar(ed: Editor) {
       onmousedown: (e: MouseEvent) => {
         if (e.button === 1) {
           e.preventDefault();
-          closeTabAsk(ed, i);
+          void closeTabAsk(ed, i);
         }
       },
       onclick: () => ed.switchTab(i),
@@ -135,7 +132,7 @@ export function buildTabBar(ed: Editor) {
         'aria-label': t('Tab schließen'),
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
-          closeTabAsk(ed, i);
+          void closeTabAsk(ed, i);
         },
       }, '×'),
     );
@@ -232,10 +229,11 @@ export function buildTabBar(ed: Editor) {
   };
   /** Rechtsklickmenü eines Projektkopfs: schließen, Farbe, sichern, neu */
   const projectMenu = (i: number): ContextAction[][] => [[
-    { id: 'tab-close', label: t('Tab schließen'), run: () => closeTabAsk(ed, i) },
-    { id: 'tab-close-others', label: t('Alle anderen schließen'), enabled: ed.tabs.length > 1, run: () => {
+    { id: 'tab-close', label: t('Tab schließen'), run: () => void closeTabAsk(ed, i) },
+    { id: 'tab-close-others', label: t('Alle anderen schließen'), enabled: ed.tabs.length > 1, run: async () => {
       const keep = ed.tabs[i];
-      for (const tb of [...ed.tabs]) if (tb !== keep) closeTabAsk(ed, ed.tabs.indexOf(tb));
+      // nacheinander fragen; bei „Abbrechen“ (oder abgebrochenem Speichern) die restlichen Tabs offen lassen
+      for (const tb of [...ed.tabs]) if (tb !== keep && !(await closeTabAsk(ed, ed.tabs.indexOf(tb)))) break;
     } },
     { id: 'tab-color', label: t('Farbe …'), run: () => openTabColorDialog(ed, i) },
   ], [

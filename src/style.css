@@ -1591,6 +1591,25 @@ dialog::backdrop {
 .offset-dialog {
   margin: 110px 330px auto auto;
 }
+.unsaved-dialog {
+  margin: auto;
+  max-width: min(30em, calc(100vw - 32px));
+}
+.confirm-dialog {
+  margin: auto;
+  max-width: min(36em, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.confirm-dialog .confirm-message {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.unsaved-dialog p {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
 .sketch-polyline-dialog {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);

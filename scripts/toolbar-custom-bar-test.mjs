@@ -189,23 +189,30 @@ Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
 } });
 let confirmResult = true;
 const confirmations = [];
-globalThis.confirm = (message) => { confirmations.push(message); return confirmResult; };
 
 // ---------- Gebündelte Fassade (kein Browser, kein Storage-Zugriff von außen) ----------
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const out = await build({ entryPoints: ['src/toolbars.ts'], bundle: true, write: false, format: 'esm',
+// confirmDialog kommt in dieselbe Fassade, damit der Test die Rückfrage (confirmAsync) beantworten kann
+const out = await build({ stdin: { contents: "export * from './src/toolbars'; export { setConfirmHandler } from './src/confirmDialog';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm',
   platform: 'node', loader: { '.woff': 'empty', '.woff2': 'empty' }, logLevel: 'error' });
 const tmp = mkdtempSync(join(tmpdir(), 'kizamubeam-custom-bar-'));
 const bundled = join(tmp, 'toolbars.mjs');
 writeFileSync(bundled, out.outputFiles[0].text);
 const tb = await import(pathToFileURL(bundled).href);
+tb.setConfirmHandler((message) => { confirmations.push(message); return confirmResult; });
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 let passed = 0;
 function test(name, run) {
   run();
+  passed++;
+  console.log(`PASS ${name}`);
+}
+async function testAsync(name, run) {
+  await run();
   passed++;
   console.log(`PASS ${name}`);
 }
@@ -348,7 +355,7 @@ test('Dialog: eingebaute Leiste zeigt nur Erstellen, eigene zusätzlich Umbenenn
   assert.equal(row.querySelectorAll('input').length, 2);
   assert.equal(row.querySelectorAll('button').length, 2);
 });
-test('Dialog: Erstellen per Knopf, Umbenennen per Feld, Löschen mit Bestätigung', () => {
+await testAsync('Dialog: Erstellen per Knopf, Umbenennen per Feld, Löschen mit Bestätigung', async () => {
   tb.openToolbarDialog('main');
   let row = customRow(dialog());
   row.querySelectorAll('input')[0].value = 'Dialog-Leiste';
@@ -364,10 +371,12 @@ test('Dialog: Erstellen per Knopf, Umbenennen per Feld, Löschen mit Bestätigun
   confirmations.length = 0;
   confirmResult = false;
   customRow(dialog()).querySelectorAll('button')[1].click();
+  await flush();
   assert.ok(optionByValue(dialog(), created.value));
   assert.ok(confirmations.some((m) => m.includes('Via Dialog')));
   confirmResult = true;
   customRow(dialog()).querySelectorAll('button')[1].click();
+  await flush();
   assert.equal(optionByValue(dialog(), created.value), undefined);
   assert.ok(!('Via Dialog' in Object.values(snap().content.labels ?? {})));
 });

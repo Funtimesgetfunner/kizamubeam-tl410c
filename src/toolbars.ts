@@ -13,6 +13,7 @@ import { decode, encode } from './toolbars/migration';
 import { TOOLBAR_STORAGE_KEY } from './toolbars/runtime';
 import { validView } from './toolbars/state';
 import type { ControlDefinition } from './toolbars/registry';
+import { confirmAsync } from './confirmDialog';
 export { initToolbarFramework } from './toolbars/system';
 export { SEP, upgradeBar } from './toolbars/legacy';
 
@@ -1063,8 +1064,8 @@ export function openToolbarDialog(start: string = 'main') {
       onchange: () => void renameToolbar(bar, rename.value) });
     customRow.append(
       h('label', {}, t('Name'), rename),
-      btn(t('Löschen'), t('Leiste löschen'), () => {
-        if (confirm(t('Leiste „{name}“ löschen?', { name: target.label }))) deleteToolbar(bar);
+      btn(t('Löschen'), t('Leiste löschen'), async () => {
+        if (await confirmAsync(t('Leiste „{name}“ löschen?', { name: target.label }))) deleteToolbar(bar);
       }),
     );
   };

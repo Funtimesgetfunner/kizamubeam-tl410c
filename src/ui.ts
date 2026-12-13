@@ -215,16 +215,16 @@ export function buildUI(ed: Editor) {
 async function beginShapeBuilder(ed: Editor): Promise<void> {
   if (ed.tool === 'builder' && ed.builderSession) return;
   if (!ed.sel.length) return;
-  if (!confirm(t('Formerstellung als lokalen Test starten? Die erste Bearbeitung erstellt unabhängige Pfade und setzt die erhaltenen Originale auf „Nicht lasern“. Parametrische Originale bleiben editierbar; Ergebnisse aktualisieren sich nicht automatisch. Offene Linien und Lückenerkennung sind noch nicht unterstützt.'))) return;
+  if (!await confirmAsync(t('Formerstellung als lokalen Test starten? Die erste Bearbeitung erstellt unabhängige Pfade und setzt die erhaltenen Originale auf „Nicht lasern“. Parametrische Originale bleiben editierbar; Ergebnisse aktualisieren sich nicht automatisch. Offene Linien und Lückenerkennung sind noch nicht unterstützt.'))) return;
   await ed.startShapeBuilder();
 }
 
 // ---------- Sprache ----------
 
 /** Sprachwahl speichern; die Oberfläche wird dafür neu aufgebaut (Neuladen), die Zeichnung bleibt. */
-function changeLanguage(ed: Editor, p: LangPref) {
+async function changeLanguage(ed: Editor, p: LangPref): Promise<void> {
   if (!setLangPref(p)) return;
-  if (confirm(t('Für den Sprachwechsel wird die Oberfläche neu geladen. Die Zeichnung bleibt erhalten, der Rückgängig-Verlauf nicht. Jetzt neu laden?'))) {
+  if (await confirmAsync(t('Für den Sprachwechsel wird die Oberfläche neu geladen. Die Zeichnung bleibt erhalten, der Rückgängig-Verlauf nicht. Jetzt neu laden?'))) {
     ed.saveNow();
     location.reload();
   } else ed.hint = t('Die neue Sprache gilt ab dem nächsten Start.');
@@ -252,7 +252,7 @@ function buildMenu(ed: Editor) {
       [t('Öffnen …'), '', () => openProject(ed)],
       [t('Speichern'), 'save', () => saveProject(ed)],
       [t('Speichern unter …'), 'saveas', () => saveProject(ed, true)],
-      [t('Tab schließen'), '', () => closeTabAsk(ed)],
+      [t('Tab schließen'), '', () => void closeTabAsk(ed)],
       'sep',
       [t('Als Vorlage speichern …'), '', () => openSaveTemplateDialog(ed)],
       [t('Vorlage ausfüllen …'), 'filltemplate', () => openFillDialog(ed)],
@@ -1533,17 +1533,17 @@ function openAdjustDialog(ed: Editor, layer?: number) {
     layerForm.replaceChildren(...imageLayerFields(ed, li, true, drawPreview, liveLayerRaster(ed, li)));
     setAdj({ ...p.adjust });
   });
-  const savePresetNow = () => {
+  const savePresetNow = async () => {
     const name = presetName.value.trim();
     if (!name) return presetName.focus();
-    if (presets.some((p) => p.name === name) && !confirm(t('Preset „{name}“ überschreiben?', { name }))) return;
+    if (presets.some((p) => p.name === name) && !await confirmAsync(t('Preset „{name}“ überschreiben?', { name }))) return;
     presets = savePreset({ name, adjust: { ...adj }, output: presetOutput(ed.imgLayer(li)) });
     renderPresets(name);
   };
   presetName.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), savePresetNow()));
-  delBtn.addEventListener('click', () => {
+  delBtn.addEventListener('click', async () => {
     const name = presetSel.value;
-    if (!name || !confirm(t('Preset „{name}“ löschen?', { name }))) return;
+    if (!name || !await confirmAsync(t('Preset „{name}“ löschen?', { name }))) return;
     presets = deletePreset(name);
     renderPresets();
   });
@@ -1864,3 +1864,4 @@ import { openSettings } from './settings/dialog';
 import { registerCoreSettings } from './settings/core';
 import { openFreehandEditDialog } from './freehandEditDialog';
 import { openPathIslandsDialog } from './pathIslandsDialog';
+import { confirmAsync } from './confirmDialog';

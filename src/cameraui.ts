@@ -25,6 +25,7 @@ import type { CameraFineTune, CameraImageAdjustments } from './cameraProfile';
 import { dec, t, tn } from './i18n';
 import { getTypography, groupFactor, onTypographyChange, resolveTypography } from './uiTypography';
 import { openWorkpieceDialog } from './workpieceDialog';
+import { confirmAsync } from './confirmDialog';
 
 // ---------- Einstellungen je Gerät ----------
 
@@ -695,7 +696,7 @@ export function cameraTab(ed: Editor): HTMLElement {
       // Its imported calibration remains runtime-gated by calibFits on connect.
       if ((cam.open || !s.url) && !calibFits(p.calib, cam.open ? cam.width : s.width, cam.open ? cam.height : s.height))
         throw new Error(t('Kamera-Seitenverhältnis weicht von der Kalibrierung ab. Import nicht angewendet.'));
-      if (!confirm(t('Kalibrierung und Bildanpassungen für „{name}“ ersetzen?\nDatei: {file}\nQuellkamera: {camera}\nVor Verwendung der Überlagerung Kamera, Montage und Materialhöhe prüfen.', { name: s.name, file: file[0], camera: p.cameraLabel || p.name }))) return;
+      if (!await confirmAsync(t('Kalibrierung und Bildanpassungen für „{name}“ ersetzen?\nDatei: {file}\nQuellkamera: {camera}\nVor Verwendung der Überlagerung Kamera, Montage und Materialhöhe prüfen.', { name: s.name, file: file[0], camera: p.cameraLabel || p.name }))) return;
       s.calib = p.calib; s.fineTune = p.fineTune; s.image = p.image;
       s.calibrationInvalidated = false;
       appearanceChanged();
@@ -831,11 +832,11 @@ export function cameraTab(ed: Editor): HTMLElement {
     loadCams();
     changed();
   });
-  delBtn.addEventListener('click', () => {
+  delBtn.addEventListener('click', async () => {
     const d = devCams();
     if (d.cams.length < 2) return;
     const s = cfg();
-    if (!confirm(t('Kamera „{name}“ mit ihrer Kalibrierung entfernen?', { name: s.name }))) return;
+    if (!await confirmAsync(t('Kamera „{name}“ mit ihrer Kalibrierung entfernen?', { name: s.name }))) return;
     const u = units.get(s.id);
     if (u) (u.disconnect(ed), units.delete(s.id));
     d.cams.splice(d.cur, 1);

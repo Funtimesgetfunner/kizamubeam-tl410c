@@ -10,6 +10,7 @@ import { applySlotRecipe, openLegacySlotPlacementDialog } from './slotLegacyDial
 import { movableToolWindow } from './toolWindow';
 import { t } from './i18n';
 import { getTypography, groupFactor, onTypographyChange, resolveTypography } from './uiTypography';
+import { confirmAsync } from './confirmDialog';
 export { applySlotRecipe } from './slotLegacyDialog';
 
 // UI owns only a staged recipe. Geometry calculation is performed by a disposable worker.
@@ -187,9 +188,10 @@ export function openProjectionLegacyDialog(ed: Editor, target?: Obj): void {
     }
     const changed = () => { if (ed.doc !== doc || ed.state() !== stamp || ed.tool !== tool || ed.isolation !== isolation) { stale = true; apply.disabled = stage.disabled = true; info.textContent = t('Quelle geändert. Schlitzwerkzeug erneut öffnen.'); client.dispose(); } };
     ed.on(changed);
-    apply.addEventListener('click', () => {
+    apply.addEventListener('click', async () => {
       if (pending || !valid || stale) return;
-      if (destructive.checked && !confirm(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.'))) return;
+      if (destructive.checked && !await confirmAsync(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.'))) return;
+      if (stale) return;
       try { applySlotRecipe(ed, obj, geometryRecipe, stamp, destructive.checked); dlg.close(); }
       catch (e) { info.textContent = e instanceof Error ? e.message : String(e); }
     });

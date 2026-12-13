@@ -5,7 +5,7 @@ import {readFile,mkdir,writeFile} from 'node:fs/promises';
 const project=JSON.parse(await readFile(process.argv[2],'utf8'));
 const out='artifacts/resource-browser';await mkdir(out,{recursive:true});
 const contents=`
-import {Editor} from './src/editor';import {loadDoc,apply} from './src/model';
+import {Editor} from './src/editor';import {setConfirmHandler} from './src/confirmDialog';import {loadDoc,apply} from './src/model';
 import {overlapCandidates} from './src/overlapPicker';import {openPathIslandsDialog} from './src/pathIslandsDialog';
 import {openContourOffsetDialog} from './src/contourOffsetDialog';
 import {openOutlineDialog} from './src/outlineDialog';
@@ -33,7 +33,7 @@ window.runOutlineApproximationResourceChecks=async()=>{
  [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Alle exakten').click();
  check(!dialog.querySelectorAll('.outline-choices input')[index].checked,'select-all never silently selects approximated islands');
  [...dialog.querySelectorAll('button')].find(b=>b.textContent==='Keine').click();
- const savedConfirm=window.confirm;let prompts=0;window.confirm=()=>{prompts++;return false;};
+ let prompts=0;setConfirmHandler(()=>{prompts++;return false;});
  dialog.querySelectorAll('.outline-choices input')[index].click();
  check(dialog.querySelectorAll('.outline-choices input')[index].checked&&prompts===0,'approximation selects directly without a permission prompt');
  check(!dialog.querySelector('.primary').disabled,'individually selected approximation is applicable');
@@ -55,7 +55,7 @@ window.runOutlineApproximationResourceChecks=async()=>{
  dialog.querySelectorAll('.outline-choices input')[index].click();
  check(ed.outlinePreview.excluded.length>0&&dialog.querySelector('[role=status]').textContent.includes('angenähert'),'approximation is visibly marked and explained');
  check(ed.state()===before&&ed.history.position===0,'approximation selection preserves original document');
- dialog.querySelector('.primary').click();await wait(20);window.confirm=savedConfirm;
+ dialog.querySelector('.primary').click();await wait(20);setConfirmHandler(null);
  check(prompts===0,'informational approximation Apply does not open a modal permission prompt');
  check(!dialog.open&&ed.sel[0].shape.subs.every(s=>s.closed),'confirmed approximation Apply creates closed output');
  check(ed.sel[0].shape.subs.some(s=>s.nodes.every(n=>!n.cin&&!n.cout)),'output contains the approved detected polyline');
@@ -173,7 +173,7 @@ window.runSingleSourceScreenshotChecks=async()=>{
  const status=dialog.querySelector('#contour-offset-request-status').textContent;
  check(!dialog.querySelector('.primary').disabled,'exact screenshot request becomes applicable after individual remainder cleanup');
  check(!status.includes('Anforderung ausstehend'),'valid exact screenshot does not retain stale pending state');
- const savedConfirm=window.confirm;window.confirm=()=>true;
+ setConfirmHandler(()=>true);
  if(!dialog.querySelector('.primary').disabled){
   dialog.querySelector('.primary').click();await wait(30);
   check(!dialog.open,'exact screenshot Apply closes successfully');
@@ -181,7 +181,7 @@ window.runSingleSourceScreenshotChecks=async()=>{
   check(recipe?.excluded.some(p=>p.sub===33)&&recipe.edits.some(e=>e.token===c.key&&e.distance===-.2),'Apply persists source34 exclusion and requested0.2 inset');
   ed.doUndo();check(ed.state()===before,'exact screenshot Apply Undo restores original document');
  }else{dialog.close();await wait(30);}
- window.confirm=savedConfirm;
+ setConfirmHandler(null);
  return {errors,passed,pending,status};
 };
 window.runOffsetResourceChecks=async()=>{
@@ -219,7 +219,7 @@ window.runOffsetResourceChecks=async()=>{
    check(!dialog.querySelector('.primary').disabled,'explicit remainder cleanup restores valid Apply');
    const cleaned=offsetResults(session.sources,session.plan,values,.2,new Set(all.remainders.filter(p=>!p.protected).map(p=>p.key)));
    check(ed.outlinePreview.subs.length===cleaned.recipes.flatMap(r=>r?.result??[]).length,'validated cleaned result is fully previewed before Apply');
-  const confirmations=[];window.confirm=message=>{confirmations.push(message);return true};
+  const confirmations=[];setConfirmHandler(message=>{confirmations.push(message);return true});
   const closed=new Promise(resolve=>dialog.addEventListener('close',resolve,{once:true}));dialog.querySelector('.primary').click();await closed;
   check(confirmations.some(message=>message.includes('Layer-Kerf')),'resource requires explicit 0.06 mm layer-Kerf acknowledgment');
  const changed=ed.doc.objs.find(o=>o.id===187),recipe=readContourOffset(changed.shape);
@@ -304,7 +304,7 @@ window.runMixedAssemblyResourceChecks=async()=>{
     removeRemainders:new Set(raw.remainders.filter(r=>!r.protected).map(r=>r.key)),confirmedAssembly:true,confirmedClosureKerf:true,confirmedRemainderRemoval:true});
   }catch(error){refused=String(error).includes('Quellreste');}
   check(refused&&ed.state()===before&&ed.history.position===0,'editor independently requires open-source-output acknowledgment '+number+'/'+hostId);
-  const prompts=[];window.confirm=text=>{prompts.push(text);return true};
+  const prompts=[];setConfirmHandler(text=>{prompts.push(text);return true});
   dialog.querySelector('.primary').click();await wait(30);
   if(dialog.open){errors.push('Apply failed '+number+'/'+hostId+': '+dialog.querySelector('[role=status]').textContent);dialog.close();await wait(30);continue;}
   const host=ed.doc.objs.find(o=>o.id===hostId),recipe=readContourOffset(host.shape);

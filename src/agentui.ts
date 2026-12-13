@@ -5,6 +5,7 @@ import { isTauri } from './machine';
 import { agentLog, onAgentLog, toolOverview } from './agent';
 import { Tier } from './agentutil';
 import { locale, t, tBackend } from './i18n';
+import { confirmAsync } from './confirmDialog';
 
 interface AgentInfo {
   enabled: boolean;
@@ -155,7 +156,7 @@ export async function openAgentDialog(_ed: Editor) {
       h('span', { class: 'agent-token-row' }, token,
         h('button', { class: 'btn', title: t('Token anzeigen'), onclick: () => (token.type = token.type === 'password' ? 'text' : 'password') }, '👁'),
         h('button', { class: 'btn', title: t('Neues Token erzeugen: bisher eingerichtete HTTP-Clients verlieren den Zugang'), onclick: async () => {
-          if (!confirm(t('Neues Token erzeugen? Clients, die das alte Token direkt verwenden, verlieren den Zugang.'))) return;
+          if (!await confirmAsync(t('Neues Token erzeugen? Clients, die das alte Token direkt verwenden, verlieren den Zugang.'))) return;
           info = await call('agent_new_token');
           fill();
         } }, t('Neu'))),

@@ -10,6 +10,7 @@ import { device, laserNotify, suggestStoredName, uploadJob } from './laser';
 import { machine } from './machine';
 import { parseFluidConfig } from './setup';
 import { locale, t, tn } from './i18n';
+import { confirmAsync } from './confirmDialog';
 
 function dialog(cls: string, ...children: (HTMLElement | string)[]): HTMLDialogElement {
   const dlg = h('dialog', { class: `fluid-dialog ${cls}` }, ...children) as HTMLDialogElement;
@@ -176,7 +177,7 @@ export async function openFluidConfig() {
     const msg = persist
       ? t('Diese Werte werden gesetzt und in {file} gespeichert:', { file }) + '\n\n' + list + '\n\n' + t('Der bisherige Stand wird vorher als Sicherung abgelegt. Weiter?')
       : t('Diese Werte werden sofort gesetzt, aber nicht gespeichert (nach einem Neustart gilt wieder {file}):', { file }) + '\n\n' + list + '\n\n' + t('Weiter?');
-    if (!confirm(msg)) return;
+    if (!await confirmAsync(msg)) return;
     if (persist && machine.fluid) addBackup(machine.fluid.text, file, t('vor dem Speichern'));
     const errors = await sendAll(persist ? [...cmds, saveCmd(file)] : cmds);
     await load();
@@ -202,7 +203,7 @@ export async function openFluidConfig() {
     const ch = diffConfig(base, values);
     const extra = Object.keys(base).filter((k) => values[k] === undefined).length;
     const list = ch.slice(0, 30).map((c) => `${c.path}: ${c.from ?? '–'} → ${c.to}`).join('\n') + (ch.length > 30 ? '\n' + tn('… und {n} weitere|one', '… und {n} weitere', ch.length - 30) : '');
-    if (!confirm(t('{what} wiederherstellen? Diese Werte werden gesetzt und in {file} gespeichert:', { what, file }) + '\n\n' + list +
+    if (!await confirmAsync(t('{what} wiederherstellen? Diese Werte werden gesetzt und in {file} gespeichert:', { what, file }) + '\n\n' + list +
       (extra ? '\n\n' + tn('{n} Eintrag gibt es nur in der Steuerung; er bleibt, wie er ist.', '{n} Einträge gibt es nur in der Steuerung; sie bleiben, wie sie sind.', extra) : ''))) return;
     if (machine.fluid) addBackup(machine.fluid.text, file, t('vor dem Wiederherstellen'));
     const errors = await sendAll(cmds);
@@ -223,7 +224,8 @@ export async function openFluidConfig() {
 
   async function restart() {
     if (!machine.connected) return;
-    if (!confirm(t('Steuerung jetzt neu starten? Über WLAN bricht die Verbindung dabei ab; danach neu verbinden.'))) return;
+    if (!await confirmAsync(t('Steuerung jetzt neu starten? Über WLAN bricht die Verbindung dabei ab; danach neu verbinden.'))) return;
+    if (!machine.connected) return; // die Rückfrage wartet wirklich: Verbindung danach noch einmal prüfen
     await machine.send(RESTART_CMD);
     dlg.close();
   }
@@ -283,7 +285,8 @@ export async function openFluidFiles(ed: Editor) {
   const tFiles = (files: FluidFile[]) => (files.length ? tn('{n} Eintrag.', '{n} Einträge.', files.length) : t('Keine Dateien.'));
 
   async function run(f: FluidFile) {
-    if (!confirm(t('{file} jetzt auf der Steuerung starten? Der Laser beginnt sofort.', { file: f.name }))) return;
+    if (!await confirmAsync(t('{file} jetzt auf der Steuerung starten? Der Laser beginnt sofort.', { file: f.name }), { focus: 'cancel' })) return;
+    if (!machine.connected || machine.running) return; // Zustand nach der Rückfrage noch einmal prüfen
     dlg.close();
     await machine.runStored(fs, f.name);
   }
@@ -292,7 +295,7 @@ export async function openFluidFiles(ed: Editor) {
     const msg = isConfig
       ? t('{file} ist die Konfiguration der Steuerung. Ohne sie startet FluidNC nur mit Grundeinstellungen. Wirklich löschen?', { file: f.name })
       : t('{file} löschen?', { file: f.name });
-    if (!confirm(msg)) return;
+    if (!await confirmAsync(msg)) return;
     const r = await machine.query([deleteCmd(fs, f.name)], 3000);
     if (r.some((l) => /^error/i.test(l))) laserNotify(t('Löschen fehlgeschlagen, Details in der Konsole.'), true);
     await load();

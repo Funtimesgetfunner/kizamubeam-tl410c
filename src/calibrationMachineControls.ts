@@ -3,6 +3,7 @@ import { FIRMWARES, jogLines, rotaryOn } from './gcode';
 import { device, onDeviceChange, runBlocker } from './laser';
 import { isTauri, machine } from './machine';
 import { t, tBackend } from './i18n';
+import { confirmAsync } from './confirmDialog';
 
 export interface CalibrationMachineControlsOptions {
   /** Invalidate captured calibration data before a user-requested jog or home. */
@@ -121,11 +122,14 @@ export function calibrationMachineControls(options: CalibrationMachineControlsOp
       }
     }, true);
   };
-  const connect = button(t('Verbinden'), () => {
+  const connect = button(t('Verbinden'), async () => {
     const why = connectionBlocker();
     if (why) { error.textContent = why; return; }
-    if (machine.connected && device.fw === 'marlin' && machine.status.state === '' &&
-      !confirm(t('Marlin trennen? Positionsmeldungen bestätigen keinen Stillstand. Trennen ist kein Stoppbefehl.'))) return;
+    if (machine.connected && device.fw === 'marlin' && machine.status.state === '') {
+      if (!await confirmAsync(t('Marlin trennen? Positionsmeldungen bestätigen keinen Stillstand. Trennen ist kein Stoppbefehl.'))) return;
+      // perform() schaltet zwischen Verbinden und Trennen um: hat sich der Zustand während der Rückfrage geändert, nichts tun
+      if (!machine.connected) return;
+    }
     void perform(async () => {
       if (machine.connected) await machine.disconnect();
       else {
@@ -134,11 +138,11 @@ export function calibrationMachineControls(options: CalibrationMachineControlsOp
       }
     });
   });
-  const home = button(t('Referenzfahrt…'), () => {
+  const home = button(t('Referenzfahrt…'), async () => {
     const why = idleBlocker();
     if (why) { error.textContent = why; return; }
     const warning = device.limitSwitches === 'yes' ? '' : '\n' + t('Endschalter fehlen oder sind unbestätigt. Eine Referenzfahrt kann eine Achse an den Anschlag fahren.');
-    if (!confirm(t('Referenzfahrt starten? Alle Referenzachsen können sich bewegen. Arbeitsbereich zuerst freiräumen.') + warning)) return;
+    if (!await confirmAsync(t('Referenzfahrt starten? Alle Referenzachsen können sich bewegen. Arbeitsbereich zuerst freiräumen.') + warning, { focus: 'cancel' })) return;
     // Recheck after confirmation; no alarm unlock or implicit home is offered.
     const changed = idleBlocker();
     if (changed) { error.textContent = changed; refresh(); return; }

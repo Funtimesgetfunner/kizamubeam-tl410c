@@ -6,6 +6,7 @@ import { PlacedSlot, SlotRecipe, SLOT_GENERATOR, isSlotGenerator, cutSlots, read
 import { t } from './i18n';
 import { guidedSlot, nearestSlotAnchor, slotAnchorFromReference, slotContourPosition } from './contourSlots';
 import { transformSubs } from './importers';
+import { confirmAsync } from './confirmDialog';
 
 export function applySlotRecipe(ed: Editor, obj: Obj, recipe: SlotRecipe, stamp: string, destructive: boolean) {
   if (ed.state() !== stamp || !ed.doc.objs.includes(obj) || !ed.selectable(obj) || ed.drag || ed.draft || ed.sketchEdit || ed.pickHandler)
@@ -155,8 +156,9 @@ export function openLegacySlotPlacementDialog(ed: Editor, target?: Obj) {
         h('label',{for:referenceDistance.id},t('Abstand entlang der Kontur (mm)')),referenceDistance,h('label',{for:referenceDirection.id},t('Laufrichtung')),referenceDirection),
       h('button',{class:'btn',onclick:()=>startWorkspace(true)},t('Referenz auf Arbeitsfläche wählen')),
       canvas,list,form,h('button',{class:'btn',onclick:()=>{if(active>=0&&!stale){const id=recipe.slots[active].id;if(recipe.slots.some(s=>s.anchor?.relative?.slotId===id)){info.textContent=t('Referenzierter Schnitt fehlt. Bezug vor dem Löschen ändern.');return;}recipe.slots.splice(active,1);active=-1;refreshList();draw();}}},t('Gewählten Ausschnitt entfernen')),
-      obj.shape.kind==='gen' && isSlotGenerator(obj.shape.gen) ? h('button',{class:'btn',onclick:()=>{
-        changed();if(stale||!confirm(t('Gespeicherte Originalform wiederherstellen und alle Ausschnitte entfernen?')))return;
+      obj.shape.kind==='gen' && isSlotGenerator(obj.shape.gen) ? h('button',{class:'btn',onclick:async()=>{
+        changed();if(stale||!await confirmAsync(t('Gespeicherte Originalform wiederherstellen und alle Ausschnitte entfernen?')))return;
+        changed();if(stale)return;
         ed.snapshot(t('Originalform wiederherstellen'));obj.shape=structuredClone(recipe.source);ed.touch(obj.shape);ed.emit('doc');dlg.close();
       }},t('Originalform wiederherstellen')) : null,
       h('label',{class:'check'},destructive,t('Destruktiv festschreiben (Parameter entfernen)')),info,
@@ -164,7 +166,8 @@ export function openLegacySlotPlacementDialog(ed: Editor, target?: Obj) {
       h('div',{class:'dialog-buttons'},h('button',{class:'btn',onclick:()=>dlg.close()},t('Abbrechen')),apply));
     const changed=()=>{if(ed.doc!==doc||ed.state()!==stamp||ed.tool!==tool||ed.isolation!==isolation){stale=true;apply.disabled=true;info.textContent=t('Quelle geändert. Schlitzwerkzeug erneut öffnen.');if(placing&&ed.pickHandler)ed.endPick();}};
     ed.on(changed);
-    apply.addEventListener('click',()=>{try{changed();if(stale)return;if(destructive.checked&&!confirm(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.')))return;
+    apply.addEventListener('click',async()=>{try{changed();if(stale)return;if(destructive.checked&&!await confirmAsync(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.')))return;
+      changed();if(stale)return;
       applySlotRecipe(ed,obj,recipe,stamp,destructive.checked);dlg.close();}catch(e){info.textContent=e instanceof Error?e.message:String(e);}});
     dlg.addEventListener('close',()=>{if(workspaceClose){workspaceClose=false;return;}if(!placing){ed.off(changed);dlg.remove();}});dlg.addEventListener('keydown',e=>e.stopPropagation());
     document.body.append(dlg);refreshList();dlg.showModal();draw();

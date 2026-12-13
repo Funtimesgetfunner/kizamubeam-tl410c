@@ -37,6 +37,7 @@ import type { PlaybackSettings } from './previewPlayback';
 import { fireLockMessage } from './fire';
 import { fireControls, fireSettings, installFireOverlay } from './fireUi';
 import { macroRow, macroRunning, macroSettings, onMacroChange } from './macroUi';
+import { confirmAsync } from './confirmDialog';
 
 const store = loadDevices();
 /** Das gewählte Gerät (live gebunden: wechselt mit der Auswahl) */
@@ -257,8 +258,8 @@ export function bedProblem(ed: Editor, job: Job, c = bedCheck(ed, job)): string 
   );
 }
 
-/** Liegt der Job (inkl. Überfahrwegen) im Arbeitsbereich? Sonst deutlich warnen und nachfragen. */
-function boundsOk(ed: Editor, job: Job): boolean {
+/** Liegt der Job (inkl. Überfahrwegen) im Arbeitsbereich? Sonst deutlich warnen und nachfragen (async: die Rückfrage wartet wirklich). */
+async function boundsOk(ed: Editor, job: Job): Promise<boolean> {
   const c = bedCheck(ed, job);
   const why = bedProblem(ed, job, c);
   if (!why) return true;
@@ -270,21 +271,20 @@ function boundsOk(ed: Editor, job: Job): boolean {
         ? t('Wahrscheinlich ist der Ursprung falsch gesetzt oder der Job-Ursprung passt nicht dazu.')
         : '';
   notify(why.split('\n')[0], true);
-  return confirm(t('⚠ Achtung') + '\n\n' + why + (hint ? '\n\n' + hint : '') + '\n\n' + t('Trotzdem starten?'));
+  return await confirmAsync(t('⚠ Achtung') + '\n\n' + why + (hint ? '\n\n' + hint : '') + '\n\n' + t('Trotzdem starten?'), { focus: 'cancel' });
 }
 
 /** Konstruktion prüfen vor dem Start: bei Fehlern oder Warnungen nachfragen, sonst die Stellen zeigen */
-function designOk(ed: Editor): boolean {
+async function designOk(ed: Editor): Promise<boolean> {
   if (!loadCheckSettings().beforeLaser) return true;
   let xs = ed.runCheck().filter((x) => x.level !== 'info');
   if (device.cutSelected) xs = xs.filter((x) => x.objs.some((o) => ed.sel.includes(o)));
   if (!xs.length) return true;
   const lines = xs.slice(0, 6).map((x) => '• ' + x.msg);
   if (xs.length > 6) lines.push(tn('… und {n} weitere|one', '… und {n} weitere', xs.length - 6));
-  const ok = confirm(
+  const ok = await confirmAsync(
     tn('Konstruktion prüfen hat {n} Problem gefunden:', 'Konstruktion prüfen hat {n} Probleme gefunden:', xs.length) +
-      '\n\n' + lines.join('\n') + '\n\n' + t('Trotzdem starten? (Abbrechen zeigt die Stellen im Fenster Prüfung.)'),
-  );
+      '\n\n' + lines.join('\n') + '\n\n' + t('Trotzdem starten? (Abbrechen zeigt die Stellen im Fenster Prüfung.)'), { focus: 'cancel' });
   if (!ok) openCheck();
   return ok;
 }
@@ -310,10 +310,10 @@ export function runBlocker(): string | null {
 }
 
 /** Air Assist ist auf einem Layer an, die FluidNC-Konfiguration hat aber keinen passenden Ausgang: nachfragen */
-function airOk(job: Job): boolean {
+async function airOk(job: Job): Promise<boolean> {
   if (!job.air.length || !machine.fluid) return true;
   const why = airProblem(machine.fluid.values, device.airCmd);
-  return !why || confirm(t('⚠ Achtung') + '\n\n' + why + '\n\n' + t('Trotzdem starten?'));
+  return !why || await confirmAsync(t('⚠ Achtung') + '\n\n' + why + '\n\n' + t('Trotzdem starten?'), { focus: 'cancel' });
 }
 
 /** Datei, unter der Jobs auf SD-Karte/Flash landen; wird jedes Mal überschrieben */
@@ -407,15 +407,23 @@ function canRun(): boolean {
   return !why;
 }
 
+/** Nach Rückfragen (die jetzt wirklich warten) prüfen, ob der Start noch möglich ist: Verbindung, Alarm, laufender Auftrag */
+function stillRunnable(): boolean {
+  const why = runBlocker();
+  if (why) notify(why, true);
+  return !why;
+}
+
 export async function startJob(ed: Editor, src?: JobSource) {
   if (!canRun()) return;
   if (machine.remote) {
-    if (!src && !designOk(ed)) return;
+    if (!src && !(await designOk(ed))) return;
     if ((await remoteJob(ed, src, device.cutSelected, notify)) && !src) ed.afterJob();
     return;
   }
   const job = await makeJob(ed, false, src);
-  if (nothingToDo(job) || (!src && !designOk(ed)) || !boundsOk(ed, job) || !airOk(job)) return;
+  if (nothingToDo(job) || (!src && !(await designOk(ed))) || !(await boundsOk(ed, job)) || !(await airOk(job))) return;
+  if (!stillRunnable()) return;
   job.warnings.forEach((w) => notify(w));
   const est = estimate(job.moves, device);
   const g = await prepareGCode(job, device, est, src?.name, src?.layer ?? ((i) => ed.layer(i)));
@@ -431,7 +439,8 @@ export async function startJobAt(ed: Editor, preview: Moves, i: number, frac: nu
   if (!canRun()) return false;
   if (machine.remote) return notify(t('„Start hier“ geht über einen anderen KizamuBeam noch nicht.'), true), false;
   const job = await makeJob(ed, false, src);
-  if (nothingToDo(job) || (!src && !designOk(ed)) || !boundsOk(ed, job) || !airOk(job)) return false;
+  if (nothingToDo(job) || (!src && !(await designOk(ed))) || !(await boundsOk(ed, job)) || !(await airOk(job))) return false;
+  if (!stillRunnable()) return false;
   if (!sameMoves(preview, job.moves, job.offset)) {
     notify(t('Die Vorschau passt nicht mehr zum Job (z. B. weil sich die Laserposition geändert hat). Bitte die Vorschau neu öffnen.'), true);
     return false;
@@ -459,7 +468,7 @@ async function frameOnce(ed: Editor, contour: boolean, src: JobSource | undefine
   const job = await makeJob(ed, false, src);
   if (!job.bounds) return (nothingToDo(job), false);
   if (first) {
-    if (!boundsOk(ed, job)) return false;
+    if (!(await boundsOk(ed, job))) return false;
   } else {
     const why = bedProblem(ed, job);
     if (why) return (notify(t('Rahmen wiederholen beendet: {why}', { why: why.split('\n')[0] }), true), false);
@@ -579,7 +588,7 @@ export async function saveGCode(ed: Editor, src?: JobSource) {
 export async function uploadRuidaToController(ed: Editor, src?: JobSource) {
   if (!canRun()) return;
   const job = await makeJob(ed, false, src);
-  if (nothingToDo(job) || (!src && !designOk(ed)) || !boundsOk(ed, job) || !airOk(job)) return;
+  if (nothingToDo(job) || (!src && !(await designOk(ed))) || !(await boundsOk(ed, job)) || !(await airOk(job))) return;
   const defName = suggestStoredName(sanitizeRuidaFilename(src?.name || 'KIZAMU'));
   const raw = prompt(t('Dateiname im Ruida-Speicher (max. 8 Zeichen, A–Z / 0–9):'), defName);
   if (!raw) return;
@@ -896,9 +905,9 @@ function laserTab(ed: Editor): HTMLElement {
   const stopB = big('stop', t('Stopp'), t('Job abbrechen'), () => machine.stop());
   const frameB = big('frame', t('Rahmen'), t('Rechteck um den Job abfahren'), () => frameJob(ed, false));
   const contourB = big('contour', t('Kontur'), t('Umriss des Jobs abfahren (Gummiband)'), () => frameJob(ed, true));
-  const homeB = big('home', t('Home'), t('Referenzfahrt'), () => {
-    if (device.limitSwitches === 'no' && !confirm(t('Für dieses Gerät ist angegeben, dass es keine Endschalter hat. Eine Referenzfahrt fährt dann bis zum Anschlag.\n\nTrotzdem referenzieren?'))) return;
-    if (rotaryOn(device) && device.rotary.axis === 'Y' && !confirm(t('Die Drehachse steckt am Y-Anschluss. Eine Referenzfahrt kann sie endlos drehen lassen, weil es dort keinen Endschalter gibt.\n\nTrotzdem referenzieren?'))) return;
+  const homeB = big('home', t('Home'), t('Referenzfahrt'), async () => {
+    if (device.limitSwitches === 'no' && !await confirmAsync(t('Für dieses Gerät ist angegeben, dass es keine Endschalter hat. Eine Referenzfahrt fährt dann bis zum Anschlag.\n\nTrotzdem referenzieren?'), { focus: 'cancel' })) return;
+    if (rotaryOn(device) && device.rotary.axis === 'Y' && !await confirmAsync(t('Die Drehachse steckt am Y-Anschluss. Eine Referenzfahrt kann sie endlos drehen lassen, weil es dort keinen Endschalter gibt.\n\nTrotzdem referenzieren?'), { focus: 'cancel' })) return;
     machine.send((machine.remote ? machine.fw : fw()).home);
   });
   const originB = big('origin', t('Ursprung'), t('Zum Nullpunkt fahren'), () => sendAll(moveLines(device, 'X0 Y0')));
@@ -1617,7 +1626,7 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   const forgetBtn = h('button', {
     class: 'btn small', title: t('Den Schlüssel für diesen Host auf diesem Rechner löschen'),
     onclick: async () => {
-      if (!confirm(t('Kopplung mit diesem Host auf diesem Rechner aufheben?'))) return;
+      if (!await confirmAsync(t('Kopplung mit diesem Host auf diesem Rechner aufheben?'))) return;
       await forgetHost(d.remoteFp).catch(() => {});
       d.remoteFp = '';
       void showPair();
@@ -2061,9 +2070,11 @@ export function openDevicesDialog(ed: Editor) {
             deviceChanged();
             fill();
           }),
-          btn(t('Löschen'), store.devices.length < 2 ? t('Das letzte Gerät kann nicht gelöscht werden') : t('Gerät löschen'), () => {
+          btn(t('Löschen'), store.devices.length < 2 ? t('Das letzte Gerät kann nicht gelöscht werden') : t('Gerät löschen'), async () => {
             if (deviceEditBlocked()) return;
-            if (!confirm(t('Gerät „{name}“ löschen?', { name: d.name }))) return;
+            if (!await confirmAsync(t('Gerät „{name}“ löschen?', { name: d.name }))) return;
+            // Während der Rückfrage kann sich etwas geändert haben (Verbindung, Liste)
+            if (deviceEditBlocked() || !store.devices.includes(d)) return;
             store.devices = store.devices.filter((x) => x !== d);
             if (d === device) selectDevice(ed, store.devices[0].id);
             deviceChanged();

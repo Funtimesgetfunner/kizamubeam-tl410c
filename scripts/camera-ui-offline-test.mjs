@@ -147,10 +147,11 @@ class CameraStream {
 }
 const saved = [];
 let opened = null, confirmations = 0, consent = true;
-globalThis.confirm = () => { confirmations++; return consent; };
 const dictionary = JSON.parse(await readFile(new URL('../src/locales/en.json', import.meta.url), 'utf8'));
 const translate = (text, vars = {}) => (dictionary[text] ?? text).replace(/\{(\w+)\}/g, (_, key) => vars[key] ?? `{${key}}`);
 globalThis.__cameraUiMocks = {
+  // confirmAsync ersetzt window.confirm (in der Desktop-App liefert das ein Promise)
+  confirmAsync: async () => { confirmations++; return consent; },
   // Optional independent machine-panel PR has its own strict integration suite.
   calibrationMachineControls: () => ({ element: document.createElement('section'), dispose() {} }),
   CameraStream, cameraError: (error) => String(error), machine, device,
@@ -169,6 +170,7 @@ const mocks = {
   './files': ['openText', 'saveText'], './model': ['defaultLayer', 'loadDoc', 'translate'],
   './gcode': ['buildJob', 'estimate', 'writeGCode', 'FIRMWARES', 'moveLines'],
   './i18n': ['dec', 't', 'tn'], './workpieceDialog': ['openWorkpieceDialog'],
+  './confirmDialog': ['confirmAsync'],
 };
 // Synthetic connection data only; no URL is ever opened by this test.
 const networkSecret = 'http://test-user:test-password@camera.invalid/view?token=TEST_TOKEN';
@@ -185,7 +187,7 @@ const bundle = await build({
   }, bundle: true, write: false,
   format: 'esm', platform: 'node', metafile: true,
   plugins: [{ name: 'camera-ui-offline', setup(b) {
-    b.onResolve({ filter: /^\.\/(camera|laser|machine|files|model|gcode|i18n|workpieceDialog|calibrationMachineControls)$/ }, (args) => ({ path: args.path, namespace: 'offline' }));
+    b.onResolve({ filter: /^\.\/(camera|laser|machine|files|model|gcode|i18n|workpieceDialog|calibrationMachineControls|confirmDialog)$/ }, (args) => ({ path: args.path, namespace: 'offline' }));
     b.onLoad({ filter: /.*/, namespace: 'offline' }, (args) => ({
       // Real camera mathematics/defaults, but acquisition is replaced completely.
       contents: args.path === './camera'
@@ -196,7 +198,7 @@ const bundle = await build({
   } }],
 });
 for (const input of Object.keys(bundle.metafile.inputs)) {
-  assert.ok(!/src\/(laser|machine|files|model|gcode|i18n|workpieceDialog)\.ts$/.test(input), `Unexpected real boundary: ${input}`);
+  assert.ok(!/src\/(laser|machine|files|model|gcode|i18n|workpieceDialog|confirmDialog)\.ts$/.test(input), `Unexpected real boundary: ${input}`);
 }
 assert.ok(!bundle.outputFiles[0].text.includes('getUserMedia'), 'Real acquisition must be tree-shaken out');
 const { cameraTab, cameraViews, testUnits, testConfig } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);

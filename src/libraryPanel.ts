@@ -14,6 +14,7 @@ import { groupLabel } from './builtinLibrary';
 import { openPatternDialog } from './patternDialog';
 import { patternAsset } from './patternLibrary';
 import type { PatternSpec } from './patternFormat';
+import { confirmAsync } from './confirmDialog';
 import {
   addToLibrary, hasLibraryFolder, LibraryItem, libraryItems, loadLibraryAsset, onLibraryChanged, openLibraryFolder, reloadLibrary, removeFromLibrary,
   updateLibraryAsset,
@@ -335,7 +336,7 @@ export function buildLibraryPanel(ed: Editor) {
   const deleteSelected = async () => {
     const it = current();
     if (!it || it.source) return;
-    if (!confirm(t('„{name}“ aus der Bibliothek löschen?', { name: it.meta.name }))) return;
+    if (!await confirmAsync(t('„{name}“ aus der Bibliothek löschen?', { name: it.meta.name }))) return;
     try {
       await removeFromLibrary(it.key);
       sel = null;

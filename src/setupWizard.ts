@@ -16,6 +16,7 @@ import {
 } from './setup';
 import { sendFirmwareFix } from './firmwareFix';
 import { t, tBackend } from './i18n';
+import { confirmAsync } from './confirmDialog';
 
 const OFFERED_KEY = 'kizamubeam.setupOffered';
 
@@ -532,7 +533,7 @@ export function openSetupWizard(ed: Editor) {
     ];
     const startBtn = h('button', {
       class: 'btn primary', onclick: async () => {
-        if (!ready.every(Boolean) || !confirm(t('Testauftrag jetzt starten? Der Laser schaltet sich ein.'))) return;
+        if (!ready.every(Boolean) || !await confirmAsync(t('Testauftrag jetzt starten? Der Laser schaltet sich ein.'), { focus: 'cancel' })) return;
         lastResult = '';
         await startJob(ed, source());
       },

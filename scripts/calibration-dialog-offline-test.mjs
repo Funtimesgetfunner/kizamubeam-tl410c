@@ -159,12 +159,14 @@ globalThis.__calibrationMocks = {
   jogLines: () => ['TEST_ONLY_JOG'], rotaryOn: () => false,
   dec: (text) => text, t: translateText, tBackend: (text) => text, tn: (one, many, n) => translateText(n === 1 ? one : many, { n }),
   openWorkpieceDialog: deny('openWorkpieceDialog'), hasNative: deny('hasNative'), native: deny('native'),
+  confirmAsync: deny('confirmAsync'),
 };
 const mocks = {
   './laser': ['device', 'onDeviceChange', 'runBlocker'], './machine': ['machine', 'isTauri'],
   './files': ['saveText', 'openText'], './model': ['defaultLayer', 'loadDoc', 'translate'],
   './gcode': ['buildJob', 'estimate', 'writeGCode', 'FIRMWARES', 'jogLines', 'rotaryOn', 'moveLines'],
   './i18n': ['dec', 't', 'tn', 'tBackend'], './workpieceDialog': ['openWorkpieceDialog'], './native': ['hasNative', 'native'],
+  './confirmDialog': ['confirmAsync'],
 };
 for (const mount of ['fixed', 'head']) storage.set('kizamubeam.camera', JSON.stringify({
   ...JSON.parse(storage.get('kizamubeam.camera') ?? '{}'),

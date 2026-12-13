@@ -40,6 +40,9 @@ jobs:
       - name: No markup from strings outside src/dom.ts (CSP, #283)
         run: npm run check:html
 
+      - name: No direct confirm() (async in the desktop app)
+        run: npm run check:confirm
+
       - name: Plugin runtime and plugin pack tests (#205)
         run: npm run test:plugins
 
@@ -72,6 +75,9 @@ jobs:
 
       - name: Vector format tests (DXF, PDF/AI export and import)
         run: npm run test:vecformats
+
+      - name: Close-tab tests (unsaved changes prompt)
+        run: npm run test:close-tab
 
       - name: Print tests (1:1 sheets, rulers)
         run: npm run test:print

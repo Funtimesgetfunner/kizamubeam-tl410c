@@ -17,6 +17,7 @@ import { bundleFonts, bytesToBase64, docImgLayer, docLayer, fontLabel, HostSync,
 import { sharedCameraJpeg, sharedCameras } from './cameraui';
 import { library } from './materials';
 import { DEVICE_LOCAL_FIELDS } from './syncCore';
+import { confirmAsync } from './confirmDialog';
 
 interface HostInfo {
   enabled: boolean;
@@ -486,7 +487,7 @@ export async function openRemoteHostDialog(ed: Editor) {
             h('td', {}, h('button', {
               class: 'btn small',
               onclick: async () => {
-                if (!confirm(t('Kopplung mit {name} aufheben? Der Rechner muss sich danach neu koppeln.', { name: c.name }))) return;
+                if (!await confirmAsync(t('Kopplung mit {name} aufheben? Der Rechner muss sich danach neu koppeln.', { name: c.name }))) return;
                 clients = await invoke<ClientInfo[]>('remote_host_client_remove', { id: c.id }).catch(() => clients);
                 fill();
               },

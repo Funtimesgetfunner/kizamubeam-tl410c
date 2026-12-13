@@ -17,6 +17,7 @@ import { t } from './i18n';
 import { getTypography, groupFactor, onTypographyChange, resolveTypography } from './uiTypography';
 import { SLOT_TOOL_ICONS } from './slotToolIcons';
 import { canvasWheelFactor, installPinchGestures, pinchGestureActive } from './canvasZoom';
+import { confirmAsync } from './confirmDialog';
 export { applySlotRecipe } from './slotLegacyDialog';
 
 const originKey = (r: SlotOrigin): string => r.kind === 'vertex' ? `v:${r.sub}:${r.node}` : r.kind === 'curveCorner' ? `c:${r.sub}:${r.node}` : r.kind === 'slot' ? `s:${r.slotId}:${r.point}` : `i:${r.helperId}:${r.sub}:${r.segment}:${r.root}:${r.count}`;
@@ -29,7 +30,7 @@ function defaultGroup(id: string): SlotGroup {
 }
 
 /** Construction features and view navigation never touch the source document before Apply. */
-export function openSlotPlacementDialog(ed: Editor, target?: Obj): void {
+export async function openSlotPlacementDialog(ed: Editor, target?: Obj): Promise<void> {
   if (document.querySelector('dialog[open]')) return;
   const obj = target ?? (ed.sel.length === 1 ? ed.sel[0] : undefined);
   if (!obj || !ed.doc.objs.includes(obj) || !ed.selectable(obj) || ed.drag || ed.draft || ed.sketchEdit || ed.pickHandler || ed.tool === 'builder' || ['group', 'image', 'text'].includes(obj.shape.kind) || (obj.shape.kind === 'gen' && obj.shape.asm)) {
@@ -40,7 +41,7 @@ export function openSlotPlacementDialog(ed: Editor, target?: Obj): void {
     const original: SlotRecipe = obj.shape.kind === 'gen' && isSlotGenerator(obj.shape.gen)
       ? structuredClone(readSlotRecipe(obj.shape.params)) : { source: structuredClone(obj.shape), base: structuredClone(shapeSubs(obj.shape)), slots: [] };
     const angles = [...new Set(original.slots.flatMap(s => s.projection ? [s.projection.cornerAngle] : []))];
-    if (!original.settings && angles.length > 1 && !confirm(t('Das alte Rezept verwendet unterschiedliche Eckenwinkel. Für das neue Werkzeug ausdrücklich auf 20° vereinheitlichen? Abbrechen lässt das Projekt unverändert.'))) return;
+    if (!original.settings && angles.length > 1 && !await confirmAsync(t('Das alte Rezept verwendet unterschiedliche Eckenwinkel. Für das neue Werkzeug ausdrücklich auf 20° vereinheitlichen? Abbrechen lässt das Projekt unverändert.'))) return;
     let recipe = adoptSlotFeatureRecipe(original, original.settings?.cornerAngle ?? (angles.length === 1 ? angles[0] : 20));
     const drafts = new Map<string, PlacedSlot>(), helperDrafts = new Map<string, HelperDraft>();
     const hidden = new Set<string>();
@@ -531,10 +532,10 @@ export function openSlotPlacementDialog(ed: Editor, target?: Obj): void {
     if (!original.groups?.length && original.slots.length) title.append(iconButton('slot-open-legacy', t('Bisheriges Rezept bearbeiten'), 'open', () => { dlg.addEventListener('close', () => openProjectionLegacyDialog(ed, obj), { once: true }); dlg.close(); }));
     const changed = () => { if (ed.doc !== doc || ed.state() !== stamp || ed.tool !== tool || ed.isolation !== isolation) { stale = true; apply.disabled = true; client.dispose(); setInfo(t('Quelle geändert. Schlitzwerkzeug erneut öffnen.'), true); } };
     ed.on(changed);
-    apply.addEventListener('click', () => {
+    apply.addEventListener('click', async () => {
       if (!valid || pending || stale || helperDrafts.size || [...drafts.values()].some(s => !completeSlot(s))) return;
       const complete = prepareTrial();
-      if (destructive.checked && !confirm(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.'))) return;
+      if (destructive.checked && !await confirmAsync(t('Ausschnitte als Pfad festschreiben? Die gespeicherte Originalform und Schlitzparameter werden entfernt.'))) return;
       try {
         if (ed.doc !== doc || ed.state() !== stamp || !ed.doc.objs.includes(obj) || !ed.selectable(obj) || ed.drag || ed.draft || ed.sketchEdit || ed.pickHandler) throw new Error(t('Quelle geändert. Schlitzwerkzeug erneut öffnen.'));
         if (resetToSource && !complete.slots.length && !complete.helpers?.length) { ed.snapshot(t('Originalform wiederherstellen')); obj.shape = structuredClone(original.source); ed.touch(obj.shape); ed.emit('doc'); }

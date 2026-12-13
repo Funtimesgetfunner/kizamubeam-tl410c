@@ -6,6 +6,7 @@ import type { Device } from './gcode';
 import { t } from './i18n';
 import { machine } from './machine';
 import { showEditorMenu } from './contextMenu';
+import { confirmAsync } from './confirmDialog';
 import {
   expandMacro, laserOnLines, Macro, macroFailText, macroPresets, macroTitle, macroVarNames, macroVars, MAX_MACRO_LINES, MAX_MACROS,
   MacroIo, newMacroId, runMacroLines, varsFromText, varsToText,
@@ -50,7 +51,7 @@ export async function runMacro(d: Device, m: Macro, notify: (msg: string, error?
   if (!lines.length) return notify(t('Makro „{name}“ enthält keine Befehle.', { name }), true);
   if (lines.length > MAX_MACRO_LINES) return notify(t('Makro „{name}“ hat mehr als {n} Zeilen.', { name, n: MAX_MACRO_LINES }), true);
   const laser = laserOnLines(lines);
-  if (laser.length && !confirm(t('⚠ Achtung') + '\n\n' + t('Das Makro „{name}“ schaltet den Laser ein:', { name }) + '\n' + laser.join('\n') + '\n\n' + t('Schutzbrille tragen und Freiraum prüfen. Makro trotzdem ausführen?'))) return;
+  if (laser.length && !await confirmAsync(t('⚠ Achtung') + '\n\n' + t('Das Makro „{name}“ schaltet den Laser ein:', { name }) + '\n' + laser.join('\n') + '\n\n' + t('Schutzbrille tragen und Freiraum prüfen. Makro trotzdem ausführen?'), { focus: 'cancel' })) return;
   // Gates again: the confirmation may have taken a while
   const again = macroBlocker(d);
   if (again) return notify(again, true);
