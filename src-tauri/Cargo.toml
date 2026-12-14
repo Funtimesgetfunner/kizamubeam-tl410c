@@ -7,7 +7,7 @@ license = "GPL-3.0-or-later"
 edition = "2021"
 
 [workspace]
-members = ["core"]
+members = ["core", "link"]
 
 [lib]
 name = "kizamubeam_lib"
@@ -32,10 +32,10 @@ fontdb = "0.23"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 kizamubeam-core = { path = "core" }
+# Machine link without UI (src-tauri/link), shared with KizamuBeam Mobile
+kizamubeam-link = { path = "link" }
 # ohne libudev, damit unter Linux keine zusätzliche Systembibliothek nötig ist
 serialport = { version = "4", default-features = false }
-# WebSocket zur Steuerung (FluidNC Port 81), ohne TLS
-tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["ring"] }
 ring = "0.17"
 # Find hosts of the remote control on the local network (_kizamubeam._tcp, src/remote.rs)

@@ -116,9 +116,9 @@ UI texts are written in German in the code inside `t('…')` (placeholders in cu
 | `src/i18n.ts`, `src/locales/` | Localization: `t()`, language selection, English language file |
 | `src/files.ts` | Open/save/import (Tauri dialogs or browser), drag and paste, SVG/DXF/PDF/AI export, save processed bitmap |
 | `src-tauri/` | Rust shell: native file dialogs, reading/writing files, list and files of the system fonts (fontdb) |
-| `src-tauri/src/stream.rs` | G-code streaming with character counting, status queries, hold/reset (with tests: `cargo test`) |
+| `src-tauri/link/` | Crate `kizamubeam-link`, the machine link without UI, shared with KizamuBeam Mobile. `src/stream.rs`: G-code streaming with character counting, status queries, hold/reset. `src/ruida_link.rs`: Ruida over UDP and USB. `src/serial_transport.rs`: USB serial (feature `serial`, off on Android). Tests: `cd src-tauri && cargo test -p kizamubeam-link` |
 | `src-tauri/src/machine.rs` | Serial (serialport), Telnet (TCP) and WebSocket, events to the window |
-| `src-tauri/src/ws.rs` | WebSocket to the controller (tungstenite) as a byte stream for streaming, with a test against a simulated FluidNC |
+| `src-tauri/link/src/ws.rs` | WebSocket to the controller (tungstenite) as a byte stream for streaming, with a test against a simulated FluidNC |
 | `src-tauri/src/fluid.rs` | FluidNC web interface over plain HTTP: upload to SD card/flash, search on the local network (with tests against a simulated web interface) |
 | `src-tauri/src/agent.rs` | MCP server (Streamable HTTP on 127.0.0.1, token, levels) and stdio bridge `--mcp-stdio` |
 | `src-tauri/src/remote.rs` | Remote KizamuBeam transport: TLS server/client with pinned self-signed certificate, JSON lines, pairing code (HMAC over the fingerprint), per-client keys and roles; forwards machine events to clients |

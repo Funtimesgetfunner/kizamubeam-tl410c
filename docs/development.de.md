@@ -116,9 +116,9 @@ Texte stehen im Code auf Deutsch in `t('…')` (Platzhalter in geschweiften Klam
 | `src/i18n.ts`, `src/locales/` | Mehrsprachigkeit: `t()`, Sprachwahl, englische Sprachdatei |
 | `src/files.ts` | Öffnen/Speichern/Importieren (Tauri-Dialoge oder Browser), Ziehen und Einfügen, SVG-/DXF-/PDF-/AI-Export, bearbeitetes Bild speichern |
 | `src-tauri/` | Rust-Hülle: native Dateidialoge, Dateien lesen/schreiben, Liste und Dateien der Systemschriften (fontdb) |
-| `src-tauri/src/stream.rs` | G-Code-Übertragung mit Zeichenzählung, Statusabfrage, Halt/Reset (mit Tests: `cargo test`) |
+| `src-tauri/link/` | Crate `kizamubeam-link`, die Maschinenanbindung ohne Oberfläche, gemeinsam mit KizamuBeam Mobile. `src/stream.rs`: G-Code-Übertragung mit Zeichenzählung, Statusabfrage, Halt/Reset. `src/ruida_link.rs`: Ruida über UDP und USB. `src/serial_transport.rs`: USB-Seriell (Feature `serial`, unter Android aus). Tests: `cd src-tauri && cargo test -p kizamubeam-link` |
 | `src-tauri/src/machine.rs` | Seriell (serialport), Telnet (TCP) und WebSocket, Ereignisse an das Fenster |
-| `src-tauri/src/ws.rs` | WebSocket zur Steuerung (tungstenite) als Byte-Strom für die Übertragung, mit Test gegen ein nachgebildetes FluidNC |
+| `src-tauri/link/src/ws.rs` | WebSocket zur Steuerung (tungstenite) als Byte-Strom für die Übertragung, mit Test gegen ein nachgebildetes FluidNC |
 | `src-tauri/src/fluid.rs` | Weboberfläche von FluidNC über einfaches HTTP: Hochladen auf SD-Karte/Flash, Suche im lokalen Netz (mit Tests gegen eine nachgebildete Weboberfläche) |
 | `src-tauri/src/agent.rs` | MCP-Server (Streamable HTTP auf 127.0.0.1, Token, Stufen) und stdio-Brücke `--mcp-stdio` |
 | `src-tauri/src/remote.rs` | Übertragung für den entfernten KizamuBeam: TLS-Server/-Client mit festgehaltenem selbst signiertem Zertifikat, JSON-Zeilen, Kopplungscode (HMAC über den Fingerabdruck), Schlüssel und Rollen je Client; reicht Maschinenereignisse an die Clients weiter |

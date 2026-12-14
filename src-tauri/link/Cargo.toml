@@ -1,0 +1,17 @@
+[package]
+name = "kizamubeam-link"
+version = "2.9.27"
+description = "Machine link of KizamuBeam without UI: G-code streaming over serial, Telnet and WebSocket, Ruida over UDP and USB"
+authors = ["Hanjo Winter"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[features]
+default = ["serial"]
+# USB serial through the serialport crate. Off on Android, which has no serial device files.
+serial = ["dep:serialport"]
+
+[dependencies]
+kizamubeam-core = { path = "../core" }
+serialport = { version = "4", default-features = false, optional = true }
+tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }

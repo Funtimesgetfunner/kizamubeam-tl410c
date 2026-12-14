@@ -8,14 +8,12 @@ mod netcam;
 mod packs;
 mod plugin_net;
 mod remote;
-mod ruida_link;
-mod serial_transport;
 mod spell;
-mod stream;
 mod sync;
 mod templates;
 mod updater;
-mod ws;
+// Machine link (streaming, WebSocket, Ruida, serial) lives in the kizamubeam-link crate, shared with KizamuBeam Mobile
+use kizamubeam_link::{ruida_link, serial_transport, stream, ws};
 
 use tauri_plugin_dialog::DialogExt;
 
