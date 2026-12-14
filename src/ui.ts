@@ -243,6 +243,13 @@ function translateStatic() {
 /** command: Kennung für das Tastenkürzel (commandKeys.ts), leer = keins; checked: Häkchen; enabled/visible: beim Öffnen prüfen; sub: Untermenü */
 type MenuItem = [label: string, command: string, action: () => void, checked?: () => boolean, enabled?: () => boolean, visible?: () => boolean] | { sub: string; items: MenuItem[] } | 'sep';
 
+async function exitApp(ed: Editor): Promise<void> {
+  if (!isTauri()) return;
+  ed.saveNow();
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().close();
+}
+
 function buildMenu(ed: Editor) {
   const menus: [string, MenuItem[]][] = [
     [t('Datei'), [
@@ -274,6 +281,7 @@ function buildMenu(ed: Editor) {
       [t('Erweiterungen …'), 'packs', () => openPacksDialog(ed.doc)],
       [t('Einstellungen übertragen …'), 'sync', () => openSyncDialog(ed)],
       [t('KI-Agenten (MCP) …'), '', () => openAgentDialog(ed)],
+      ...(isTauri() ? ['sep' as const, [t('Beenden'), '', () => void exitApp(ed)] as MenuItem] : []),
     ]],
     [t('Bearbeiten'), [
       [t('Rückgängig'), 'undo', () => ed.doUndo()],

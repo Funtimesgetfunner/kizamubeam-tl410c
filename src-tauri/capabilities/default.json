@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Rechte des Hauptfensters",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-request-user-attention"]
+  "permissions": ["core:default", "core:window:allow-close", "core:window:allow-request-user-attention"]
 }

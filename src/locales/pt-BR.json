@@ -6307,7 +6307,6 @@
   "Ruida-Steuerungen speichern Leistung, Endschalter und Schritte je mm selbst. Diese Werte änderst du am Bedienfeld der Maschine oder mit der Software des Herstellers; KizamuBeam liest hier nur den Arbeitsbereich.": "Os controladores Ruida guardam sozinhos a potência, as chaves de fim de curso e os passos por mm. Esses valores são alterados no painel da máquina ou com o software do fabricante; aqui o KizamuBeam lê apenas a área de trabalho.",
   "Geschwindigkeitseinheit": "Unidade de velocidade",
   "Geschwindigkeiten als Millimeter pro Minute oder Millimeter pro Sekunde anzeigen und eingeben. Gespeicherte Werte bleiben in mm/min.": "Exiba e informe velocidades em milímetros por minuto ou por segundo. Os valores armazenados continuam em mm/min.",
-  "Geschwindigkeit": "Velocidade",
   "Linie: Geschwindigkeit": "Velocidade da linha",
   "Max. Ringe": "Anéis máx.",
   "Unbegrenzt — Ringe folgen der Kontur, bis die Insel verschwindet (kein festes Maß).": "Ilimitado — os anéis seguem o contorno até a ilha desaparecer (sem medida fixa).",
@@ -6428,5 +6427,6 @@
   "Nach dem Lasern die gemessenen Abstände links unten eintragen.": "Depois de gravar, insira as distâncias medidas embaixo à esquerda.",
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Para mais precisão, use um padrão de medição gravado em um percurso longo: Laser → Testes e calibração → Calibrar eixos …",
   "Achsen kalibrieren …": "Calibrar eixos …",
-  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar eixos: gravar um padrão de medição, medi-lo e verificar passos por mm e esquadro"
+  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar eixos: gravar um padrão de medição, medi-lo e verificar passos por mm e esquadro",
+  "Beenden": "Sair"
 }

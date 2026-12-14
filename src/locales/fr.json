@@ -6427,5 +6427,6 @@
   "Nach dem Lasern die gemessenen Abstände links unten eintragen.": "Après la gravure, saisir les distances mesurées en bas à gauche.",
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Pour plus de précision, utiliser une mire gravée sur une longue distance : Laser → Tests et étalonnage → Étalonner les axes…",
   "Achsen kalibrieren …": "Étalonner les axes…",
-  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Étalonner les axes : graver une mire, la mesurer et vérifier les pas par mm et l'équerrage"
+  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Étalonner les axes : graver une mire, la mesurer et vérifier les pas par mm et l'équerrage",
+  "Beenden": "Quitter"
 }

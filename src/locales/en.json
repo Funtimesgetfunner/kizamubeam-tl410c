@@ -6307,7 +6307,6 @@
   "Ruida-Steuerungen speichern Leistung, Endschalter und Schritte je mm selbst. Diese Werte änderst du am Bedienfeld der Maschine oder mit der Software des Herstellers; KizamuBeam liest hier nur den Arbeitsbereich.": "Ruida controllers keep power, limit switches and steps per mm themselves. Change these values on the machine's control panel or with the manufacturer's software; KizamuBeam only reads the work area here.",
   "Geschwindigkeitseinheit": "Speed unit",
   "Geschwindigkeiten als Millimeter pro Minute oder Millimeter pro Sekunde anzeigen und eingeben. Gespeicherte Werte bleiben in mm/min.": "Display and enter speeds in millimetres per minute or millimetres per second. Stored values remain in mm/min.",
-  "Geschwindigkeit": "Speed",
   "Linie: Geschwindigkeit": "Line: speed",
   "Max. Ringe": "Max. rings",
   "Unbegrenzt — Ringe folgen der Kontur, bis die Insel verschwindet (kein festes Maß).": "Unlimited — rings follow the contour until the island disappears (no fixed measure).",
@@ -6428,5 +6427,6 @@
   "Nach dem Lasern die gemessenen Abstände links unten eintragen.": "After lasering, enter the measured distances at the bottom left.",
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "For more accuracy, use a lasered measuring pattern over a long distance: Laser → Tests and Calibration → Calibrate axes …",
   "Achsen kalibrieren …": "Calibrate axes …",
-  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrate axes: laser a measuring pattern, measure it and check steps per mm and squareness"
+  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrate axes: laser a measuring pattern, measure it and check steps per mm and squareness",
+  "Beenden": "Exit"
 }

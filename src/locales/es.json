@@ -6427,5 +6427,6 @@
   "Nach dem Lasern die gemessenen Abstände links unten eintragen.": "Después de grabar, introduce abajo a la izquierda las distancias medidas.",
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Para más precisión, usa un patrón de medida grabado sobre un recorrido largo: Láser → Pruebas y calibración → Calibrar ejes …",
   "Achsen kalibrieren …": "Calibrar ejes …",
-  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar ejes: grabar un patrón de medida, medirlo y comprobar pasos por mm y escuadra"
+  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar ejes: grabar un patrón de medida, medirlo y comprobar pasos por mm y escuadra",
+  "Beenden": "Salir"
 }

@@ -6427,5 +6427,6 @@
   "Nach dem Lasern die gemessenen Abstände links unten eintragen.": "Dopo l'incisione inserisci le distanze misurate in basso a sinistra.",
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Per una maggiore precisione usa un modello di misura inciso su una distanza lunga: Laser → Test e calibrazione → Calibra assi …",
   "Achsen kalibrieren …": "Calibra assi …",
-  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibra assi: incidi un modello di misura, misuralo e controlla passi per mm e perpendicolarità"
+  "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibra assi: incidi un modello di misura, misuralo e controlla passi per mm e perpendicolarità",
+  "Beenden": "Esci"
 }
