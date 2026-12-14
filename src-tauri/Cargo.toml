@@ -1,6 +1,6 @@
 [package]
 name = "kizamubeam"
-version = "2.9.26"
+version = "2.9.27"
 description = "Freie Laser-Software (Prototyp)"
 authors = ["Hanjo Winter"]
 license = "GPL-3.0-or-later"
