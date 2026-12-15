@@ -1,4 +1,9 @@
 {
+  "Laserstart Punkte Anzeige Vorschau Einschalten": "laser start points display preview show",
+  "Laserstartpunkte anzeigen": "Show laser start points",
+  "Farbe der Laserstartpunkte": "Laser start point color",
+  "Laserstart Punkte Farbe Marker Anzeige": "laser start points color marker display",
+  "Füllfarbe der Startpunkt-Marker in Arbeitsfläche und Jobvorschau; der Rand bleibt zum Untergrund kontrastreich.": "Fill color of the start point markers in the workspace and job preview; the edge stays high-contrast against the background.",
   "Testfeuer nicht gestartet: Sicherheitsstatus konnte nicht gespeichert werden. Lokalen Speicher freigeben und erneut versuchen.": "Test fire not started: the safety status could not be saved. Free up local storage and try again.",
   "Testfeuer blockiert: Laser-Override muss als 100 % bestätigt sein. Laser-Override auf 100 % setzen und aktuelle Statusmeldung abwarten.": "Test fire blocked: laser override must be confirmed at 100%. Set laser override to 100% and wait for an updated status report.",
   "Testfeuer nicht unterstützt": "Test fire not supported",
@@ -34,6 +39,7 @@
   "Energie": "Energy",
   "Geben Sie eine nicht negative elektrische Leistung in Watt ein. Lassen Sie unbekannte Werte leer; geben Sie 0 nur bei einem bekannten Nullwert ein.": "Enter a non-negative electrical power in watts. Leave unknown values empty; enter 0 only for a known zero.",
   "Elektrische Grundleistung der Maschine (W), ohne Laser und Zubehör": "Machine base electrical power (W), excluding laser and accessories",
+  "Zeigt je geplanter Kontur und Füllblock einen Punkt, an dem der Laser laut berechneten Job einschaltet — in der Arbeitsfläche und der Jobvorschau.": "Shows a dot per planned contour and fill block where the laser switches on according to the computed job — in the workspace and the job preview.",
   "Zusätzliche elektrische Laserleistung bei 0% (W)": "Additional laser electrical power at 0% (W)",
   "Zusätzliche elektrische Laserleistung bei 50% (W)": "Additional laser electrical power at 50% (W)",
   "Zusätzliche elektrische Laserleistung bei 100% (W)": "Additional laser electrical power at 100% (W)",

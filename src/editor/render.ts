@@ -2,6 +2,8 @@
 import { apply, IDENT, ImageShape, inv, leaves, Mat, mul, noLaserLeaves, Node, Obj, PALETTE, Pt, SubPath, TextShape, visibleLeaves } from '../model';
 import { displayCanvas, displayCanvasDraft, ImageProcessingError, isReducedImageDisplay, imageDisplayActivity, cancelImageDisplay } from '../images';
 import { resolveImageContour } from '../imageContour';
+import { cancelStartPoints, scheduleStartPoints } from '../startPoints';
+import { START_MARKER_CELL_PX, START_MARKER_DENSE_N, START_MARKER_FINE_PX, START_MARKER_R_PX, startBinKey, startMarkerStyle } from '../previewRender';
 import { resolveImageRasterGeometry } from '../imageRaster';
 import { EdgePick, pickPoints } from '../joints';
 import { bezierPt, Box, boundsOf, drawText, localPath, segments, shapeSubs, subsToPath2D, textOutline, worldPath } from '../geom';
@@ -133,6 +135,9 @@ const CROSSHAIR_KEY = 'kizamubeam.crosshair';
 const BED_CENTER_CROSS_KEY = 'kizamubeam.bedCenterCross';
 const CANVAS_FILLED_KEY = 'kizamubeam.canvasFilled';
 const IMAGE_SMOOTHING_KEY = 'kizamubeam.imageSmoothing';
+const START_POINTS_KEY = 'kizamubeam.startPoints';
+const START_POINT_COLOR_KEY = 'kizamubeam.startPointColor';
+/** Eigene Markerfarbe als #rrggbb; '' = Design-Vorgabe (Palette aus startMarkerStyle) */
 /** Kantenglättung beim Bild-Zoomen: true = heutiges automatisches Verhalten (vergrößert scharf, verkleinert geglättet) */
 export const DEFAULT_IMAGE_SMOOTHING = true;
 
@@ -216,6 +221,40 @@ export function loadShowCrosshair(): boolean {
 export function saveShowCrosshair(on: boolean) {
   try {
     localStorage.setItem(CROSSHAIR_KEY, JSON.stringify(on));
+  } catch {
+    /* Speicher nicht verfügbar */
+  }
+}
+
+export function loadShowStartPoints(): boolean {
+  try {
+    return JSON.parse(localStorage.getItem(START_POINTS_KEY) ?? 'false') === true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveShowStartPoints(on: boolean) {
+  try {
+    localStorage.setItem(START_POINTS_KEY, JSON.stringify(on));
+  } catch {
+    /* Speicher nicht verfügbar */
+  }
+}
+
+export function loadStartPointColor(): string {
+  try {
+    const v = localStorage.getItem(START_POINT_COLOR_KEY) ?? '';
+    return /^#[0-9a-fA-F]{6}$/.test(v) ? v : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveStartPointColor(v: string) {
+  try {
+    if (/^#[0-9a-fA-F]{6}$/.test(v)) localStorage.setItem(START_POINT_COLOR_KEY, v);
+    else localStorage.removeItem(START_POINT_COLOR_KEY);
   } catch {
     /* Speicher nicht verfügbar */
   }
@@ -343,6 +382,27 @@ export class EditorRender {
     this.showCrosshair = on;
     saveShowCrosshair(on);
     this.redraw();
+  }
+
+  /** Geplante Laserstartpunkte anzeigen (Edit → Settings → Darstellung → Arbeitsfläche).
+   *  Gilt für Arbeitsfläche und Jobvorschau; AusBlendung beendet die Zusatzplanung. Die offene
+   *  Vorschau malt über das view-Ereignis sofort neu (auch pausiert), nicht erst beim nächsten Tick. */
+  setShowStartPoints(this: Editor, on: boolean) {
+    this.showStartPoints = on;
+    saveShowStartPoints(on);
+    if (on) scheduleStartPoints(this);
+    else cancelStartPoints(this);
+    this.redraw();
+    this.emit('view');
+  }
+
+  /** Eigene Farbe der Laserstartpunkt-Marker (Edit → Settings → Darstellung → Arbeitsfläche).
+   *  '' = Design-Vorgabe; gilt für Arbeitsfläche und Jobvorschau (über das view-Ereignis neu). */
+  setStartPointColor(this: Editor, v: string) {
+    this.startPointColor = /^#[0-9a-fA-F]{6}$/.test(v) ? v : '';
+    saveStartPointColor(this.startPointColor);
+    this.redraw();
+    this.emit('view');
   }
 
   /** Kreuz in der Bettmitte (Edit → Settings → Darstellung → Arbeitsfläche) */
@@ -988,6 +1048,31 @@ export class EditorRender {
       ctx.lineTo(lx + 9 * px, ly);
       ctx.moveTo(lx, ly - 9 * px);
       ctx.lineTo(lx, ly + 9 * px);
+      ctx.stroke();
+    }
+
+    // Geplante Laserstartpunkte (opt-in): ein Punkt je geplanter Bahn/Füllblock auf der vorgesehenen Bahn
+    if (this.showStartPoints && this.startPointsCache?.length) {
+      const pts = this.startPointsCache;
+      const dark = this.canvasDark || this.themeDark;
+      // Dichte Jobs pro kleinem Bildschirmbereich (START_MARKER_CELL_PX) zusammenfassen (gleiche
+      // Einteilung wie die Vorschau, hier in Weltkoordinaten); Startdaten bleiben unverändert
+      const dense = pts.length > START_MARKER_DENSE_N;
+      const q = (dense ? START_MARKER_CELL_PX : START_MARKER_FINE_PX) / this.view.zoom;
+      const seen = new Set<string>();
+      ctx.beginPath();
+      for (const p of pts) {
+        const key = startBinKey(p.x, p.y, q);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        ctx.moveTo(p.x + START_MARKER_R_PX * px, p.y);
+        ctx.arc(p.x, p.y, START_MARKER_R_PX * px, 0, Math.PI * 2);
+      }
+      const style = startMarkerStyle(dark, this.startPointColor);
+      ctx.fillStyle = style.fill;
+      ctx.strokeStyle = style.stroke;
+      ctx.lineWidth = 1.5 * px;
+      ctx.fill();
       ctx.stroke();
     }
 

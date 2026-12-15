@@ -8,6 +8,7 @@ import type { Issue } from './generators';
 import type { CheckIssue } from './check';
 import type { LeadMark } from './gcode';
 import { onImageReady } from './images';
+import { scheduleStartPoints } from './startPoints';
 import { BoolBase } from './ops';
 import { onFontLoaded } from './fonts';
 import { onDisplayUnit } from './units';
@@ -30,7 +31,7 @@ import { EditorObjects } from './editor/objects';
 import { EditorPaths } from './editor/paths';
 import { EditorExtend } from './editor/extend';
 import { EditorPointer, loadRightPan, loadZoomInverted } from './editor/pointer';
-import { EditorRender, loadBedCenterCross, loadCanvasDark, loadCanvasFilled, loadHandleSize, loadImageSmoothing, loadShowCrosshair } from './editor/render';
+import { EditorRender, loadBedCenterCross, loadCanvasDark, loadCanvasFilled, loadHandleSize, loadImageSmoothing, loadShowCrosshair, loadShowStartPoints, loadStartPointColor } from './editor/render';
 import { EditorShapeOps } from './editor/shapeops';
 import { EditorSnapping, loadSnapTolerance, type SnapTolerance } from './editor/snapping';
 import { EditorToolOptions, loadRememberToolOptions, loadSelectAfterDraw } from './editor/toolOptions';
@@ -203,6 +204,15 @@ export class Editor {
   handleSize = loadHandleSize();
   /** Vollbild-Fadenkreuz an der Zeigerposition (opt-in) */
   showCrosshair = loadShowCrosshair();
+  /** Geplante Laserstartpunkte als Overlay (opt-in, Standard aus; Arbeitsfläche + Jobvorschau) */
+  showStartPoints = loadShowStartPoints();
+  /** Eigene Markerfarbe der Laserstartpunkte ('' = Design-Vorgabe) */
+  startPointColor = loadStartPointColor();
+  /** Cache geplanter Laserstartpunkte in Editor-Weltkoordinaten (null = verborgen: aus, veraltet oder Planung läuft) */
+  startPointsCache: Array<{ x: number; y: number }> | null = null;
+  startPointsTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Generierungszähler: Ergebnisse überholter Planungsläufe werden verworfen */
+  startPointsGen = 0;
   /** Kreuz in der Bettmitte (opt-in) */
   bedCenterCross = loadBedCenterCross();
   /** Zeiger auf der Fläche (für das Fadenkreuz; pointerleave setzt zurück) */
@@ -431,9 +441,19 @@ export class Editor {
     this.loadToolOptions();
     this.loadTextDefaults();
     restartAutosaveTimer(this);
-    // Texte werden mit den Schriftkonturen gezeichnet; nach dem Laden einer Schrift neu zeichnen
-    onFontLoaded(() => this.emit('sel'));
-    onImageReady(() => this.redraw());
+    // Texte werden mit den Schriftkonturen gezeichnet; nach dem Laden einer Schrift neu zeichnen.
+    // Eine neue Kontur ändert die Geometrie: mit Overlay auch die Startpunkte neu planen (gilt auch
+    // bei „Nur Auswahl aus“, wo reine Auswahl-Änderungen gerade nicht neu planen).
+    onFontLoaded(() => {
+      this.emit('sel');
+      scheduleStartPoints(this);
+    });
+    onImageReady(() => {
+      this.redraw();
+      // Nachgeladenes Bild: nur neu planen, wenn das Overlay an ist und nichts angezeigt wird
+      // (früherer Lauf ist dann an fehlenden Bilddaten gescheitert); sonst reicht Nachzeichnen.
+      if (this.showStartPoints && !this.startPointsCache) scheduleStartPoints(this);
+    });
     // Display unit (mm/inch) changed: refresh numeric fields, status bar, rulers and canvas labels
     onDisplayUnit(() => this.emit('sel'));
     // Schriftgrößen der Arbeitsfläche live nachführen (Baseline bis Speicher gelesen ist)

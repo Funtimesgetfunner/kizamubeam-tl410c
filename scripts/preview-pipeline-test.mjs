@@ -88,16 +88,20 @@ globalThis.requestAnimationFrame = (fn) => { frames.push(fn); return frames.leng
 performance.now = () => 1000;
 const runFrame = (ms) => { performance.now = () => ms; const queued = frames; frames = []; for (const fn of queued) fn(ms); };
 const resize = (target) => { for (const observer of observers) if (observer.targets.has(target)) observer.fn(); };
-let job = { moves: { n: 4, x0: 10, y0: 20, x: [20, 30, 40, 60], y: [30, 40, 50, 70], s: [0, 50, 0, 50], f: [0, 100, 0, 100], layer: [0, 0, 1, 1], cls: [0, 1, 0, 2] },
+let job = { moves: { n: 4, starts: [1, 3], x0: 10, y0: 20, x: [20, 30, 40, 60], y: [30, 40, 50, 70], s: [0, 50, 0, 50], f: [0, 100, 0, 100], layer: [0, 0, 1, 1], cls: [0, 1, 0, 2] },
   bounds: { x0: 10, y0: 20, x1: 60, y1: 70 }, air: [], warnings: [] };
 const device = { energy: {}, cutSelected: false };
-const ed = { doc: { bed: { w: 200, h: 100 } }, layerDrawColor: () => '#123456', layer: (i) => ({ name: `Layer ${i}` }) };
+const edListeners = new Set();
+const ed = { doc: { bed: { w: 200, h: 100 } }, layerDrawColor: () => '#123456', layer: (i) => ({ name: `Layer ${i}` }),
+  on: (f) => (edListeners.add(f), () => edListeners.delete(f)), off: (f) => void edListeners.delete(f),
+  emit: (what) => edListeners.forEach((f) => f(what)) };
 let estData = { total: 10, t: [1, 5, 6, 10], cutLength: 80, rapidLength: 0 };
 const immutable = JSON.stringify({ job, device, doc: ed.doc });
 const mocks = { h, setIcon() {}, t: (s) => s, dec: (s) => s, locale: 'en', loadDevices: () => ({ devices: [device] }),
   MOVE_TRAVEL: 0, MOVE_ENGRAVE: 1, MOVE_CUT: 2,
   buildJob: async () => job, estimate: () => estData, effOrderOf: () => ({}),
   dwellSeconds: (mv, i) => { const s = mv.dwell?.[i] ?? 0; return Number.isFinite(s) && s > 0 ? s : 0; },
+  moveStartPoint: (mv, i) => (i > 0 ? { x: mv.x[i - 1], y: mv.y[i - 1] } : { x: mv.x0, y: mv.y0 }),
   rotaryOn: () => false, formatDuration: String, energyDraft: () => ({}), estimateEnergy: () => ({}),
   electricityTariffText: () => '', parseEnergyNumber: () => null, energyPreview: () => h('section'),
   machine: { connected: false, status: {}, fire: { locked: false }, on: () => () => {}, send: deny('machine.send'), connect: deny('machine.connect') },
@@ -106,7 +110,7 @@ globalThis.__previewMocks = mocks;
 const laser = readFileSync(source + 'laser.ts', 'utf8');
 const imports = new Map();
 for (const match of laser.matchAll(/import\s*\{([^}]+)\}\s*from\s*'([^']+)'/g)) imports.set(match[2], match[1].split(',').map((name) => name.trim()).filter(Boolean));
-imports.get('./gcode')?.push('MOVE_TRAVEL', 'MOVE_ENGRAVE', 'MOVE_CUT', 'dwellSeconds');
+imports.get('./gcode')?.push('MOVE_TRAVEL', 'MOVE_ENGRAVE', 'MOVE_CUT', 'dwellSeconds', 'moveStartPoint');
 const bundle = await build({ stdin: { contents: laser, resolveDir: source, sourcefile: 'preview-pipeline-entry.ts', loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node',
   plugins: [{ name: 'offline-preview-boundaries', setup(b) {
     b.onResolve({ filter: /.*/ }, (args) => {
@@ -196,6 +200,36 @@ canvas.emit('pointerup');
 const lastArc = () => canvas.calls.filter((c) => c[0] === 'arc').at(-1);
 assert.deepEqual(lastArc().slice(1, 3), [183.875, 170.375], 'Real render applies nonidentity zoom and pan');
 assert.ok(canvas.calls.some((c) => c[0] === 'setTransform' && c[1] === 2 && c[4] === 2), 'Real render uses DPR 2');
+const startArcs = () => canvas.calls.filter(([op, , , radius]) => op === 'arc' && radius === 3);
+assert.equal(startArcs().length, 0, 'Start points are hidden by default');
+ed.showStartPoints = true;
+resize(canvas);
+const [firstStart, secondStart] = startArcs().slice(-2);
+const [, headX, headY] = lastArc();
+assert.ok(firstStart && secondStart, 'The job preview paints both planned start points');
+// The two starts are at (20, 30) and (40, 50); the head is at (50, 60).
+assert.ok(firstStart[1] < secondStart[1] && firstStart[2] > secondStart[2], 'Markers follow the preview axes');
+assert.ok(Math.abs((headX - secondStart[1]) * 2 - (secondStart[1] - firstStart[1])) < 1e-6);
+assert.ok(Math.abs((secondStart[2] - headY) * 2 - (firstStart[2] - secondStart[2])) < 1e-6);
+assert.deepEqual(canvas.calls.slice(0, canvas.calls.indexOf(firstStart)).findLast(([op]) => op === 'setTransform').slice(1), [2, 0, 0, 2, 0, 0]);
+// Zoomen/Verschieben malt Marker weiter (kein Resize/Refit dazwischen): beide Punkte folgen der Ansicht.
+const placedCount = startArcs().length;
+const placedStarts = startArcs().slice(-2);
+canvas.emit('wheel', { clientX: 300, clientY: 200, deltaY: -1 });
+canvas.emit('pointerdown', { clientX: 100, clientY: 100, pointerId: 1 });
+canvas.emit('pointermove', { clientX: 137, clientY: 81 });
+canvas.emit('pointerup');
+const zoomedStarts = startArcs().slice(-2);
+assert.equal(zoomedStarts.length, 2, 'Zoom/pan keeps both planned start points');
+assert.ok(startArcs().length >= placedCount + 2, 'Zoom/pan repaints markers without resize');
+assert.notDeepEqual(zoomedStarts, placedStarts, 'Markers follow zoom and pan instead of resetting');
+// Einstellungs-Umschalter malt die offene (ggf. pausierte) Vorschau sofort neu, ohne Abspiel-Tick.
+const repaintCount = startArcs().length;
+ed.emit('view');
+const repaintedStarts = startArcs().slice(-2);
+assert.ok(startArcs().length >= repaintCount + 2, 'View event repaints markers in the open preview');
+assert.deepEqual(repaintedStarts, zoomedStarts, 'Repaint keeps marker positions under zoom/pan');
+ed.showStartPoints = false;
 split.emit('keydown', { key: 'ArrowLeft' });
 resize(canvas);
 assert.equal(canvas.width, 1180, 'Divider resizing reaches the actual canvas backing store');

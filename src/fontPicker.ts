@@ -12,6 +12,7 @@ import { t } from './i18n';
 import { fontFavorites } from './fontCatalog';
 import { linkGoogleCss } from './fontManager';
 import { loadFont } from './fonts';
+import { scheduleStartPoints } from './startPoints';
 import { textLayout, textOutline } from './geom';
 import type { TextShape } from './model';
 import { closeEditorMenu } from './contextMenu';
@@ -144,6 +145,8 @@ export function createFontPicker(
     }
     else ed.textDefaults.font = family;
     ed.emit('sel');
+    // Andere Schrift, andere Kontur: mit Overlay neu planen (entprellt, wie jede Geometrieänderung).
+    scheduleStartPoints(ed);
     setDisplay(family);
   };
 
@@ -157,6 +160,7 @@ export function createFontPicker(
     }
     ed.textDefaults.font = pre.defaultsFont;
     ed.emit('sel');
+    scheduleStartPoints(ed);
     setDisplay(opts.current());
   };
 

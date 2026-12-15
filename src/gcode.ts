@@ -684,6 +684,11 @@ export class Moves {
   code = new Map<number, string[]>();
   /** Job graph lines after the last move */
   codeEnd: string[] = [];
+  /** Geplante Laserstartpunkte (nur Vorschau-Metadaten, keine Export-Wirkung): Bewegungsindex der
+   *  ersten Laser-Ein-Bewegung je geplanter Bahn/Füllblock; erfasst nur bei captureStarts */
+  starts: number[] = [];
+  /** Wenn true, erfasst emitEntry den ersten Laser-Ein-Punkt je Bahn/Block in starts (buildJob: nur Vorschaujob) */
+  captureStarts = false;
   constructor(public x0 = 0, public y0 = 0) {}
   /** Insert lines before the next move (or at the end of the job if none follows, see closeCode) */
   addCode(lines: string[]) {
@@ -745,6 +750,23 @@ export class Moves {
   lastY() {
     return this.n ? this.y[this.n - 1] : this.y0;
   }
+}
+
+/**
+ * Erste Bewegung in [from, to), bei der der Laser tatsächlich an ist: angetriebene Vorschubbewegung
+ * (f > 0, s > 0) oder Start-/Anstechpause mit Strahlleistung (dwell > 0, dwellS > 0, keine End-Pause
+ * der Vorkontur). Die Prozessklasse allein belegt keine Laserleistung. -1 ohne Laser-Ein im Bereich.
+ */
+export function firstLaserMove(mv: Moves, from: number, to: number): number {
+  for (let i = Math.max(0, from); i < to && i < mv.n; i++) {
+    if ((mv.f[i] > 0 && mv.s[i] > 0) || (mv.dwell[i] > 0 && mv.dwellS[i] > 0 && !mv.dwellOutgoing[i])) return i;
+  }
+  return -1;
+}
+
+/** Startpunkt der Bewegung i: Ende der vorherigen Bewegung; bei i === 0 der Jobstart (x0/y0), da x[i]/y[i] das Ende ist. */
+export function moveStartPoint(mv: Moves, i: number): { x: number; y: number } {
+  return i > 0 ? { x: mv.x[i - 1], y: mv.y[i - 1] } : { x: mv.x0, y: mv.y0 };
 }
 
 /**
@@ -864,6 +886,9 @@ export interface JobInput {
   position?: Pt | null;
   /** Für die Vorschau: Lage auf dem Bett zeigen, unabhängig von „Starten ab“ */
   forPreview?: boolean;
+  /** Startpunkte-Overlay: Rasterpixel und Scanzeilen entfallen (Marker schließen Raster aus),
+   *  Vektoren laufen in identischer Reihenfolge und Zeit wie im Vorschaujob */
+  overlay?: boolean;
 }
 
 // ---------- Geometrie ----------
@@ -1972,14 +1997,22 @@ function countManualViolations(polys: Poly[]): number {
 function emitEntry(mv: Moves, e: CutEntry, polys: Poly[], li: number, si: number, flip: { v: boolean }, pass: (p: number) => void, ord: OrderOpts, travel?: number) {
   const s = e.power / 100;
   const passes = Math.max(1, e.passes);
+  // Geplanter Laserstart je Bahn/Block: erster Laser-Ein-Punkt im frisch erzeugten Movements-Bereich [from, mv.n)
+  const captureStart = (from: number) => {
+    if (!mv.captureStarts) return;
+    const i = firstLaserMove(mv, from, mv.n);
+    if (i >= 0) mv.starts.push(i);
+  };
   if (e.mode === 'fill' && e.fillStyle === 'offset') {
     const rings = offsetFillRings(polys, Math.max(0.01, e.interval), { x: mv.lastX(), y: mv.lastY() }, e.maxRings);
     for (let p = 0; p < passes; p++) {
       pass(p);
       for (const r of rings) {
+        const from = mv.n;
         mv.push(r.pts[0].x, r.pts[0].y, 0, 0, li, MOVE_TRAVEL, si);
         for (let i = 1; i < r.pts.length; i++) mv.push(r.pts[i].x, r.pts[i].y, e.speed, s, li, s > 0 ? MOVE_ENGRAVE : MOVE_TRAVEL, si);
         if (r.closed) mv.push(r.pts[0].x, r.pts[0].y, e.speed, s, li, s > 0 ? MOVE_ENGRAVE : MOVE_TRAVEL, si);
+        captureStart(from);
       }
     }
     return;
@@ -2000,7 +2033,11 @@ function emitEntry(mv: Moves, e: CutEntry, polys: Poly[], li: number, si: number
       const sets = angles.map((a) => ({ a, lines: fillLines(rotatePolys(polys, -a), Math.max(0.01, e.interval), s) }));
       for (let p = 0; p < passes; p++) {
         pass(p);
-        for (const st of sets) emitScanlines(mv, st.lines, { ...opt, angle: st.a }, flip);
+        for (const st of sets) {
+          const from = mv.n;
+          emitScanlines(mv, st.lines, { ...opt, angle: st.a }, flip);
+          captureStart(from);
+        }
       }
       return;
     }
@@ -2034,8 +2071,10 @@ function emitEntry(mv: Moves, e: CutEntry, polys: Poly[], li: number, si: number
         done[bi] = 1;
         for (const a of angles) {
           const lines = fillLines(rotatePolys(regions[bi], -a), Math.max(0.01, e.interval), s);
+          const from = mv.n;
           if (e.floodFill) emitFloodScanlines(mv, lines, { ...opt, angle: a }, ramp);
           else emitScanlines(mv, lines, { ...opt, angle: a }, flip, ramp);
+          captureStart(from);
         }
         cur = anchor(regions[bi]);
       }
@@ -2073,6 +2112,8 @@ function emitEntry(mv: Moves, e: CutEntry, polys: Poly[], li: number, si: number
         mv.dwellS[cutAt] = pierce;
       }
       if (endSec > 0) mv.dwellTrailing = { sec: endSec, s: 0 };
+      // Ein Punkt je Schnitt: Stege/Perforationslücken derselben Bahn erzeugen keinen weiteren Punkt
+      captureStart(cutAt);
     }
   }
 }
@@ -2698,6 +2739,9 @@ export async function buildJob(inp: JobInput): Promise<Job> {
   // 3. Bewegungen je Layer in Ausgabereihenfolge
   const start: Pt = device.startFrom === 'current' && inp.position ? inp.position : { x: 0, y: 0 };
   let mv = new Moves(start.x, start.y);
+  // Geplante Laserstartpunkte nur im Vorschaujob erfassen; der Frame-Schritt läuft auf einer
+  // frischen Scratch-Moves (captureStarts standardmäßig false) und zeichnet daher nichts im Dry-Run auf.
+  mv.captureStarts = !!inp.forPreview;
   const order = [...buckets.keys()].sort((a, b) => (layerOf(a).priority ?? a) - (layerOf(b).priority ?? b) || a - b);
   // Z-Versatz nur mit Z-Achse; ist Z die Drehachse, bleibt der Fokus, wo er ist
   const useZ = device.zAxis && !(rotaryOn(device) && device.rotary.axis === 'Z');
@@ -2735,7 +2779,9 @@ export async function buildJob(inp: JobInput): Promise<Job> {
     const flip = { v: false };
     mv.zCur = 0;
     // Bilder zuerst (gravieren), dann Vektoren; images count as outer parts
-    if (bk.images.length && part !== 'inner') {
+    // Overlay-Planung (Startpunkte-Marker schließen Raster aus): kein Pixel-/Scanzeilenlauf auf dem
+    // UI-Thread; Vektorreihenfolge und -zeit bleiben identisch, Exportjobs laufen immer vollständig.
+    if (bk.images.length && part !== 'inner' && !inp.overlay) {
       const IL = { ...imageOutput(L, inp.imgLayer(li)), ...over };
       const ov = (IL.overscan / 100) * (IL.speed / 60);
       for (const im of bk.images) {

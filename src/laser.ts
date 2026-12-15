@@ -32,7 +32,9 @@ import type { EstimateContext } from './plugins/context';
 import { energyPreview, energySettingsRows, saveEnergySettings } from './energyUi';
 import { previewSplitter } from './previewLayout';
 import { advancePlayback, analyzePlayback, computeFactors, DEFAULT_TARGET, MAX_MARKERS, MAX_TARGET, MIN_TARGET } from './previewPlayback';
-import { drawPreviewHead, previewX, previewY } from './previewRender';
+import { drawPreviewHead, drawPlannedStarts, previewX, previewY } from './previewRender';
+import { onImageReady } from './images';
+import { scheduleStartPoints, setStartPointJobFactory } from './startPoints';
 import type { PlaybackSettings } from './previewPlayback';
 import { fireLockMessage } from './fire';
 import { fireControls, fireSettings, installFireOverlay } from './fireUi';
@@ -212,7 +214,7 @@ export interface JobSource {
   only?: Obj[] | null;
 }
 
-export async function makeJob(ed: Editor, forPreview: boolean, src?: JobSource): Promise<Job> {
+export async function makeJob(ed: Editor, forPreview: boolean, src?: JobSource, overlay = false): Promise<Job> {
   const pos = machine.status.wpos;
   return buildJob({
     doc: src?.doc ?? ed.doc,
@@ -223,6 +225,7 @@ export async function makeJob(ed: Editor, forPreview: boolean, src?: JobSource):
     only: src ? (src.only ?? null) : device.cutSelected ? ed.sel : null,
     position: pos ? { x: pos[0], y: pos[1] } : null,
     forPreview,
+    overlay,
   });
 }
 
@@ -678,12 +681,35 @@ export function buildLaser(ed: Editor) {
     const p = machine.connected ? machine.status.wpos : null;
     const old = ed.laserPos;
     if (!p) {
-      if (old) ((ed.laserPos = null), ed.redraw());
+      if (old) {
+        ed.laserPos = null;
+        ed.redraw();
+        // Verlorene Position ist planungsrelevant wie eine geänderte (nur bei Start ab aktueller Position)
+        if (device.startFrom === 'current') scheduleStartPoints(ed);
+      }
     } else if (!old || Math.abs(old.x - p[0]) > 1e-3 || Math.abs(old.y - p[1]) > 1e-3) {
       ed.laserPos = { x: p[0], y: p[1] };
       ed.redraw();
+      // Die Kopfposition beeinflusst den Plan nur, wenn von der aktuellen Position gestartet wird
+      if (device.startFrom === 'current') scheduleStartPoints(ed);
     }
   });
+  // Geplante Laserstartpunkte (Overlay in der Arbeitsfläche): bei planungsrelevanten Änderungen
+  // neu berechnen; reine View-Änderungen (Zoom/Pan/Theme) zeichnen nur über das vorhandene dirty-Flag neu.
+  ed.on((what) => {
+    if (what === 'doc') scheduleStartPoints(ed);
+    else if (what === 'sel' && device.cutSelected) scheduleStartPoints(ed);
+  });
+  onDeviceChange(() => scheduleStartPoints(ed));
+  // Planungsablauf für das Overlay registrieren (startPoints.ts importiert laser.ts bewusst nicht).
+  setStartPointJobFactory((target) => makeJob(target, true, undefined, true));
+  // Nachgeladenes Raster (z. B. bearbeitetes Bild aus einer geöffneten Datei): nur neu planen, wenn das
+  // Overlay an ist und gerade nichts angezeigt wird — also ein früherer Lauf an fehlenden
+  // Bilddaten gescheitert ist. Reines Nachzeichnen übernimmt weiterhin der Redraw.
+  onImageReady(() => {
+    if (ed.showStartPoints && !ed.startPointsCache) scheduleStartPoints(ed);
+  });
+  if (ed.showStartPoints) scheduleStartPoints(ed);
 }
 
 function stateText(): [string, string] {
@@ -2146,7 +2172,9 @@ export async function openPreview(ed: Editor, src?: JobSource) {
   if (nothingToDo(job)) return;
   const est = estimate(job.moves, device);
   const mv = job.moves;
-  const bed = ed.doc.bed;
+  // JobSource (z. B. Materialtest) bringt ein eigenes Bett mit: Einpassen und Zeichnen nutzen dessen
+  // Maße, nicht die der Arbeitsfläche — sonst läge die Bahn neben dem gezeichneten Bett.
+  const bed = (src?.doc ?? ed.doc).bed;
   const cv = h('canvas', { class: 'preview-canvas' }) as HTMLCanvasElement;
   const acc = document.createElement('canvas');
   const slider = h('input', { type: 'range', min: '0', max: '1000', value: '1000', step: '1' }) as HTMLInputElement;
@@ -2482,6 +2510,8 @@ export async function openPreview(ed: Editor, src?: JobSource) {
     const c = cv.getContext('2d')!;
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.drawImage(acc, 0, 0);
+    // Geplante Laserstartpunkte: nach der gespeicherten Bahn, unter dem beweglichen Kopf.
+    if (ed.showStartPoints) drawPlannedStarts(c, mv, view, dpr, dark, ed.startPointColor);
     drawPreviewHead(c, mv, est, i, time, view, dpr, colorOf);
     timeTxt.textContent = `${formatDuration(time)} / ${formatDuration(est.total)}`;
     slider.value = String(est.total ? Math.round((time / est.total) * 1000) : 1000);
@@ -2522,6 +2552,12 @@ export async function openPreview(ed: Editor, src?: JobSource) {
   const redrawAll = () => ((accN = 0), render());
   rapidChk.addEventListener('change', redrawAll);
   shadeChk.addEventListener('change', redrawAll);
+  // Einstellungs-Umschalter für Laserstartpunkte: offene Vorschau sofort neu malen (auch pausiert),
+  // nicht erst beim nächsten Abspiel-Tick. Nur Anzeige-Änderungen lösen aus.
+  const repaintStarts = (what: string) => {
+    if (what === 'view' && dlg.open) render();
+  };
+  ed.on(repaintStarts);
 
   // Zoomen und Verschieben
   cv.addEventListener('wheel', (e) => {
@@ -2555,6 +2591,7 @@ export async function openPreview(ed: Editor, src?: JobSource) {
   dlg.addEventListener('close', () => {
     playing = false;
     offMachine();
+    ed.off(repaintStarts);
     ro.disconnect();
     dlg.remove();
   });

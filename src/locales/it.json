@@ -1,4 +1,9 @@
 {
+  "Laserstart Punkte Anzeige Vorschau Einschalten": "punti di inizio laser mostra anteprima",
+  "Laserstartpunkte anzeigen": "Mostra punti di inizio laser",
+  "Farbe der Laserstartpunkte": "Colore dei punti di partenza laser",
+  "Laserstart Punkte Farbe Marker Anzeige": "punti partenza laser colore marcatore visualizzazione",
+  "Füllfarbe der Startpunkt-Marker in Arbeitsfläche und Jobvorschau; der Rand bleibt zum Untergrund kontrastreich.": "Colore di riempimento degli indicatori dei punti di partenza nell’area di lavoro e nell’anteprima; il bordo resta ad alto contrasto con lo sfondo.",
   "Testfeuer nicht gestartet: Sicherheitsstatus konnte nicht gespeichert werden. Lokalen Speicher freigeben und erneut versuchen.": "Prova di accensione non avviata: impossibile salvare lo stato di sicurezza. Libera spazio nell'archiviazione locale e riprova.",
   "Testfeuer blockiert: Laser-Override muss als 100 % bestätigt sein. Laser-Override auf 100 % setzen und aktuelle Statusmeldung abwarten.": "Prova di accensione bloccata: l'override del laser deve essere confermato al 100 %. Imposta l'override al 100 % e attendi un rapporto di stato aggiornato.",
   "Testfeuer nicht unterstützt": "Prova di accensione non supportata",
@@ -34,6 +39,7 @@
   "Energie": "Energia",
   "Geben Sie eine nicht negative elektrische Leistung in Watt ein. Lassen Sie unbekannte Werte leer; geben Sie 0 nur bei einem bekannten Nullwert ein.": "Inserire una potenza elettrica non negativa in watt. Lasciare vuoti i valori sconosciuti; inserire 0 solo se lo zero è noto.",
   "Elektrische Grundleistung der Maschine (W), ohne Laser und Zubehör": "Potenza elettrica base della macchina (W), esclusi laser e accessori",
+  "Zeigt je geplanter Kontur und Füllblock einen Punkt, an dem der Laser laut berechneten Job einschaltet — in der Arbeitsfläche und der Jobvorschau.": "Mostra un punto per ogni contorno e blocco di riempimento pianificato in cui il laser si accende secondo il lavoro calcolato, nell’area di lavoro e nell’anteprima del lavoro.",
   "Zusätzliche elektrische Laserleistung bei 0% (W)": "Potenza elettrica aggiuntiva del laser allo 0% (W)",
   "Zusätzliche elektrische Laserleistung bei 50% (W)": "Potenza elettrica aggiuntiva del laser al 50% (W)",
   "Zusätzliche elektrische Laserleistung bei 100% (W)": "Potenza elettrica aggiuntiva del laser al 100% (W)",

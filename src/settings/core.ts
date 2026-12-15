@@ -12,6 +12,7 @@ import { type CurveQuality, loadCurveQuality, saveCurveQuality } from '../geom';
 import { loadCutOrderApply, saveCutOrderApply } from '../lbrn';
 import { autoInstallFonts, setAutoInstallFonts } from '../fontCatalog';
 import { loadOverlapSettings, OVERLAP_HOLD_MS, OverlapSettings, saveOverlapSettings } from '../overlapPicker';
+import { startMarkerStyle } from '../previewRender';
 import { loadAutosaveInterval, loadCutSelectedDefault, loadJobOriginDefault, saveCutSelectedDefault, saveJobOriginDefault, setAutosaveInterval } from '../editor/document';
 import { defaultUpdateChannel, openUpdateDialog, setUpdateAutoCheck, setUpdateChannel, updateAutoCheck, updateChannel } from '../updateDialog';
 import type { Channel } from '../updates';
@@ -178,6 +179,19 @@ export function registerCoreSettings(ed: Editor, hooks: CoreSettingsHooks) {
         keywords: t('Fadenkreuz Cursor Linien'),
         hint: t('Linien über die ganze Fläche an der Zeigerposition.'),
         get: () => ed.showCrosshair, set: (v) => ed.setShowCrosshair(v),
+      },
+      {
+        kind: 'toggle', id: 'appearance.startPoints', group: t('Arbeitsfläche'), label: t('Laserstartpunkte anzeigen'), def: false,
+        keywords: t('Laserstart Punkte Anzeige Vorschau Einschalten'),
+        hint: t('Zeigt je geplanter Kontur und Füllblock einen Punkt, an dem der Laser laut berechneten Job einschaltet — in der Arbeitsfläche und der Jobvorschau.'),
+        get: () => ed.showStartPoints, set: (v) => ed.setShowStartPoints(v),
+      },
+      {
+        kind: 'color', id: 'appearance.startPointColor', group: t('Arbeitsfläche'), label: t('Farbe der Laserstartpunkte'), auto: t('Wie Design'), def: '',
+        keywords: t('Laserstart Punkte Farbe Marker Anzeige'),
+        hint: t('Füllfarbe der Startpunkt-Marker in Arbeitsfläche und Jobvorschau; der Rand bleibt zum Untergrund kontrastreich.'),
+        fallback: () => startMarkerStyle(ed.dark).fill,
+        get: () => ed.startPointColor, set: (v) => ed.setStartPointColor(v),
       },
       {
         kind: 'toggle', id: 'appearance.bedCenterCross', group: t('Arbeitsfläche'), label: t('Bettmittel-Kreuz'), def: false,

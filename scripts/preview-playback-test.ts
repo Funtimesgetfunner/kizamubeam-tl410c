@@ -4,7 +4,7 @@ import './core-fixtures-env';
 import { strict as assert } from 'node:assert';
 import { estimate, Moves, newDevice } from '../src/gcode';
 import { advancePlayback, analyzePlayback, computeFactors, PROCESS_CUT, PROCESS_ENGRAVE, PROCESS_TRAVEL, type PlaybackAnalysis, type PlaybackSettings } from '../src/previewPlayback';
-import { drawPreviewHead } from '../src/previewRender';
+import { drawPlannedStarts, drawPreviewHead, START_MARKER_DENSE_N } from '../src/previewRender';
 
 let failed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -351,6 +351,69 @@ await test('Canvas-Renderer zeichnet Pausen, Bewegung und Ende mit Zoom, Offset 
       assert.equal(JSON.stringify({ view, est, x: [...mv.x], y: [...mv.y], dwell: [...mv.dwell] }), before, 'render must not mutate its inputs');
     }
   }
+});
+
+await test('Startmarker folgen Zoom, Pan und DPR 2 (nicht nur Identität)', () => {
+  const mv = new Moves(10, 20);
+  mv.push(20, 30, 1000, 0.5, 0, PROCESS_ENGRAVE);
+  mv.push(30, 40, 0, 0, 0, PROCESS_TRAVEL);
+  mv.push(40, 50, 1000, 0.5, 1, PROCESS_CUT);
+  mv.starts = [0, 2];
+  const view = { z: 2.5, ox: 11, oy: 73 };
+  const arcs: number[][] = [];
+  const strokes: string[] = [];
+  const fills: string[] = [];
+  const context = {
+    setTransform() {},
+    beginPath() {},
+    moveTo() {},
+    arc(x: number, y: number, radius: number) { arcs.push([x, y, radius]); },
+    fill() { fills.push(this.fillStyle); },
+    stroke() { strokes.push(this.strokeStyle); },
+  };
+  const before = JSON.stringify({ view, starts: [...mv.starts], x: [...mv.x], y: [...mv.y] });
+  drawPlannedStarts(context as unknown as CanvasRenderingContext2D, mv, view, 2, false);
+  // starts[0] → Jobstart (10,20), starts[2] → Ende von Bewegung 1 (30,40); Vorschau-y nach oben
+  assert.deepEqual(arcs, [[10 * 2.5 + 11, 73 - 20 * 2.5, 3], [30 * 2.5 + 11, 73 - 40 * 2.5, 3]]);
+  assert.equal(fills.length, 1, 'ein Füllaufruf für alle Marker');
+  assert.equal(strokes.length, 1, 'ein kontrastreicher Rand für alle Marker');
+  assert.notEqual(fills[0], strokes[0], 'Füllung hebt sich vom Rand ab');
+  assert.equal(JSON.stringify({ view, starts: [...mv.starts], x: [...mv.x], y: [...mv.y] }), before, 'render must not mutate its inputs');
+});
+
+await test('Startmarker ohne starts und bei dichten Jobs ohne Überlappung', () => {
+  const arcs: number[][] = [];
+  const context = {
+    setTransform() {}, beginPath() {}, moveTo() {},
+    arc(x: number, y: number, radius: number) { arcs.push([x, y, radius]); },
+    fill() {}, stroke() {},
+  };
+  const bare = new Moves();
+  drawPlannedStarts(context as unknown as CanvasRenderingContext2D, bare, { z: 1, ox: 0, oy: 0 }, 1, true);
+  assert.equal(arcs.length, 0, 'keine starts → keine Marker, kein Absturz');
+  const dense = new Moves(0, 0);
+  for (let i = 0; i <= START_MARKER_DENSE_N + 10; i++) dense.push(i * 0.1, 0, 1000, 0.5, 0, PROCESS_ENGRAVE);
+  dense.starts = dense.x.map((_, i) => i).filter((i) => i < dense.n);
+  drawPlannedStarts(context as unknown as CanvasRenderingContext2D, dense, { z: 1, ox: 0, oy: 0 }, 1, true);
+  assert.ok(arcs.length < dense.starts.length, `dichte Jobs aggregieren: ${arcs.length} < ${dense.starts.length}`);
+  assert.ok(arcs.length > 0, 'dichte Jobs zeigen trotzdem Marker');
+});
+
+await test('Startmarker mit eigener Farbe nutzen die gewählte Füllung', () => {
+  const mv = new Moves(10, 20);
+  mv.push(20, 30, 1000, 0.5, 0, PROCESS_ENGRAVE);
+  mv.starts = [0];
+  const fills: string[] = [];
+  const strokes: string[] = [];
+  const context = {
+    setTransform() {}, beginPath() {}, moveTo() {},
+    arc() {}, fill() { fills.push(this.fillStyle); }, stroke() { strokes.push(this.strokeStyle); },
+  };
+  drawPlannedStarts(context as unknown as CanvasRenderingContext2D, mv, { z: 1, ox: 0, oy: 0 }, 1, false, '#123456');
+  assert.deepEqual(fills, ['#123456'], 'eigene Farbe wird als Füllung genutzt');
+  assert.notEqual(strokes[0], fills[0], 'Rand bleibt zur Füllung kontrastreich');
+  drawPlannedStarts(context as unknown as CanvasRenderingContext2D, mv, { z: 1, ox: 0, oy: 0 }, 1, true, '#123456');
+  assert.deepEqual(fills.slice(-1), ['#123456'], 'eigene Farbe gilt auch auf dunklem Grund');
 });
 
 if (failed) {

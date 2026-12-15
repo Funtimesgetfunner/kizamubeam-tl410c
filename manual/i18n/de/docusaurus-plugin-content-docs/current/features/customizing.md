@@ -27,6 +27,8 @@ Neue Einstellungen ändern das bisherige Verhalten nie von selbst: Mit den Vorga
 
 Dialoge, deren Inhalt nicht hineinpasst, bekommen unten rechts einen Griff zum Vergrößern; die Größe merkt sich jeder Dialog. Ein Doppelklick auf den Griff stellt die Standardgröße wieder her, ein Doppelklick auf die Titelleiste macht den Dialog so hoch wie sein Inhalt.
 
+Unter **Darstellung → Arbeitsfläche** zeigt **Laserstartpunkte anzeigen**, wo der Laser je geplanter Kontur oder Füllblock erstmals einschaltet. Die Punkte erscheinen auf der Arbeitsfläche und in der Jobvorschau. Die Einstellung ist standardmäßig aus und ändert den Job nicht.
+
 ## Schriftgrößen {#font-sizes}
 
 Unter **Bearbeiten → Einstellungen → Darstellung** stellst du die Schriftgrößen für Bedienelemente und Menüs, Hinweise und Zusatztexte, technische Werte und Ausgaben sowie Beschriftungen im Arbeitsbereich getrennt ein (80 %, 100 %, 125 % oder 150 %). Sofort ändert sich nur das Muster; **OK** übernimmt die Größen, **Abbrechen** verwirft sie. Wähle 100 % für eine Gruppe oder setze vor dem Bestätigen alle Gruppen mit dem Knopf unter dem Muster zurück. Dokumente und Exporte bleiben unverändert; native Tooltips behalten die Schriftgröße des Systems.

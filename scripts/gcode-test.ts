@@ -1,12 +1,17 @@
 // Tests der Maschinenausgabe: Start-/End-Skripte, „Start Here“, Vorschau gegen Job. Aufruf: npm run test:gcode
 import './core-fixtures-env';
 import { strict as assert } from 'node:assert';
-import { buildJob, burns, dwellLines, effOrderOf, flattenSub, isManualOrder, leadMarks, checkBed, DEFAULT_ROTARY, Device, estimate, fireLines, frameGCode, gcodeFooter, gcodeInserts, jogLines, jogToLines, META_PREFIX, moveLines as rapidTo, MOVE_CUT, MOVE_ENGRAVE, MOVE_TRAVEL, Moves, newDevice, OrderOpts, prepareGCode, Rotary, rotaryMoves, rotaryTestLines, sameMoves, sharpestCorner, startHere, writeGCode, zJogLines, addTabs, perforate, cutPath, Poly } from '../src/gcode';
+import { buildJob, burns, dwellLines, effOrderOf, flattenSub, isManualOrder, leadMarks, checkBed, DEFAULT_ROTARY, Device, estimate, fireLines, frameGCode, gcodeFooter, gcodeInserts, jogLines, jogToLines, META_PREFIX, moveLines as rapidTo, MOVE_CUT, MOVE_ENGRAVE, MOVE_TRAVEL, Moves, newDevice, OrderOpts, prepareGCode, Rotary, rotaryMoves, rotaryTestLines, sameMoves, sharpestCorner, startHere, writeGCode, zJogLines, addTabs, perforate, cutPath, firstLaserMove, moveStartPoint, Poly } from '../src/gcode';
 import { emptyStatus, parseStatus, WorkOffset } from '../src/machine';
+import { cancelStartPoints, scheduleStartPoints, setStartPointJobFactory } from '../src/startPoints';
+import { makeJob } from '../src/laser';
+import type { Editor } from '../src/editor';
 import { defaultImageLayer, defaultLayer, imageOutput, defaultSubLayer, Layer, loadDoc, normalizeLayer, Obj, defaultTabs, defaultLead } from '../src/model';
 import { dedupPolys } from '../src/dedup';
 
 let failed = 0;
+// Overlay-Planung braucht den registrierten Ablauf (Produktion: buildLaser in laser.ts).
+setStartPointJobFactory((target) => makeJob(target, true, undefined, true));
 async function test(name: string, fn: () => void | Promise<void>) {
   try {
     await fn();
@@ -184,12 +189,13 @@ for (const kerf of [0, 0.2, -0.2]) {
 
 // ---------- Konturfolgende Füllung ----------
 
-const offsetJob = (objs: Obj[], interval = 1, passes = 1, maxRings = 0) =>
+const offsetJob = (objs: Obj[], interval = 1, passes = 1, maxRings = 0, forPreview = false) =>
   buildJob({
     doc: loadDoc({ bed: { w: 400, h: 400 }, objs, layers: {} }),
     layer: (i: number) => ({ ...defaultLayer(i), mode: 'fill' as const, fillStyle: 'offset' as const, interval, passes, maxRings }),
     imgLayer: () => defaultImageLayer(),
     device: { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false },
+    forPreview,
   });
 /** Zusammenhängende Laserstrecken zwischen Eilfahrten. */
 function ringsOf(mv: Moves) {
@@ -589,13 +595,14 @@ await test('Statusbericht: Werkstück-Nullpunkt erst bekannt, wenn die Steuerung
 
 // ---------- Erweiterte Schnitt-Einstellungen ----------
 
-const cutJob = (objs: Obj[], patch: Partial<Layer>, dev: Partial<Device> = {}, order?: OrderOpts) =>
+const cutJob = (objs: Obj[], patch: Partial<Layer>, dev: Partial<Device> = {}, order?: OrderOpts, forPreview = false) =>
   buildJob({
     doc: loadDoc({ bed: { w: 400, h: 400 }, objs, layers: {} }),
     layer: (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80, ...patch }),
     imgLayer: () => defaultImageLayer(),
     device: { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false, optInnerFirst: false, optTravel: false, ...dev },
     ...(order ? { order } : {}),
+    forPreview,
   });
 const square = (x = 100, y = 100, w = 10, id = 1): Obj => ({ id, m: [1, 0, 0, 1, x, y], layer: 1, shape: { kind: 'rect', w, h: w, r: 0 } as never });
 const hLine = (): Obj => ({ id: 9, m: [1, 0, 0, 1, 0, 0], layer: 1, shape: { kind: 'path', subs: [{ closed: false, nodes: [{ x: 100, y: 200 }, { x: 110, y: 200 }] }] } });
@@ -1352,6 +1359,262 @@ await test('Ecke-Start: mit Leerweg-Optik gilt die schärfste Ecke statt des nä
   assert.deepEqual(firstRapid(plain.moves), [100, 200]);
   const job = await cutJob([cornerObj], {}, travel, { innerFirst: false, travel: true, group: false, cornerStart: true, dirOrder: 'none', bestStart: false, bestDirection: false, lessTurns: false });
   assert.deepEqual(firstRapid(job.moves), [200, 300]);
+});
+
+// ---------- Geplante Laserstartpunkte (Vorschau-Metadaten: starts je Bahn/Füllblock) ----------
+
+/** Markerpunkt eines erfassten Startindex in Maschinenkoordinaten (auf 1/100 mm gerundet) */
+const startPtOf = (mv: Moves, i: number) => {
+  const p = moveStartPoint(mv, i);
+  return [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100];
+};
+
+await test('Startpunkte: optimierter Anfang markiert den Anfang der emittierten Laserbewegung', async () => {
+  const job = await cutJob([cornerObj], {}, manualOff, cornerOrder, true);
+  const mv = job.moves;
+  assert.equal(mv.starts.length, 1);
+  const i = mv.starts[0];
+  assert.equal(firstLaserMove(mv, i, i + 1), i, 'erfasster Index ist tatsächlich eine Laser-Ein-Bewegung');
+  // Marker = Anfang der ersten Laserbewegung = Ziel der Anfahrfahrt = Pfadstart an der schärfsten Ecke
+  assert.deepEqual(startPtOf(mv, i), [200, 300]);
+  assert.deepEqual([mv.x[i - 1], mv.y[i - 1]], firstRapid(mv), 'Anfahrfahrt endet am Pfadstart');
+  // Regression: nicht blind der erste Objektknoten (150,300) und nicht das Ende des ersten Segments
+  assert.notDeepEqual(startPtOf(mv, i), [150, 300]);
+  assert.notDeepEqual(startPtOf(mv, i), [Math.round(mv.x[i] * 100) / 100, Math.round(mv.y[i] * 100) / 100]);
+  // gleicher Fall mit Leerweg-Optimierung: nächster Knoten statt erster Knoten
+  const travel = await cutJob([cornerObj], {}, { optInnerFirst: false, optTravel: true, optGroup: false }, undefined, true);
+  assert.equal(travel.moves.starts.length, 1);
+  assert.deepEqual(startPtOf(travel.moves, travel.moves.starts[0]), [100, 200]);
+});
+
+await test('Startpunkte: gesetzter Startpunkt markiert den festen Knoten', async () => {
+  const job = await cutJob([cornerFixed], {}, manualOff, cornerOrder, true);
+  const mv = job.moves;
+  assert.equal(mv.starts.length, 1);
+  assert.deepEqual(startPtOf(mv, mv.starts[0]), [150, 300]);
+});
+
+await test('Startpunkte: Außenkontur plus Loch, zwei Durchgänge — ein Punkt je Kontur und Durchgang', async () => {
+  const frame: Obj = {
+    id: 21, m: [1, 0, 0, 1, 0, 0], layer: 1,
+    shape: { kind: 'path', subs: [
+      { closed: true, nodes: [{ x: 100, y: 100 }, { x: 140, y: 100 }, { x: 140, y: 140 }, { x: 100, y: 140 }] },
+      { closed: true, nodes: [{ x: 110, y: 110 }, { x: 130, y: 110 }, { x: 130, y: 130 }, { x: 110, y: 130 }] },
+    ] },
+  };
+  const mv = (await cutJob([frame], { passes: 2 }, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 4, '2 Konturen × 2 Durchgänge');
+  assert.equal(new Set(mv.starts).size, 4);
+  // Bett: y nach oben (400 − y). Außen world 100…140 → Maschine y 260…300; Loch world 110…130 → 270…290
+  const onRect = (p: [number, number], x0: number, y0: number, x1: number, y1: number) =>
+    ((p[0] === x0 || p[0] === x1) && p[1] >= y0 && p[1] <= y1) || ((p[1] === y0 || p[1] === y1) && p[0] >= x0 && p[0] <= x1);
+  for (const i of mv.starts) {
+    assert.equal(firstLaserMove(mv, i, i + 1), i);
+    const p = startPtOf(mv, i) as [number, number];
+    assert.ok(onRect(p, 100, 260, 140, 300) || onRect(p, 110, 270, 130, 290), JSON.stringify(p));
+  }
+});
+
+await test('Startpunkte: Stege erzeugen keine zusätzlichen Punkte', async () => {
+  const frame: Obj = {
+    id: 22, m: [1, 0, 0, 1, 0, 0], layer: 1,
+    shape: { kind: 'path', subs: [
+      { closed: true, nodes: [{ x: 100, y: 100 }, { x: 140, y: 100 }, { x: 140, y: 140 }, { x: 100, y: 140 }] },
+      { closed: true, nodes: [{ x: 110, y: 110 }, { x: 130, y: 110 }, { x: 130, y: 130 }, { x: 110, y: 130 }] },
+    ] },
+  };
+  const mv = (await cutJob([frame], { tabs: { enabled: true, size: 1, spacing: 20, count: 4, useCount: false, skipInner: false } }, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 2, 'ein Punkt je Kontur trotz Steglücken');
+  for (const i of mv.starts) assert.equal(firstLaserMove(mv, i, i + 1), i);
+});
+
+await test('Startpunkte: Lead-in markiert den Eintritt außerhalb der Kontur', async () => {
+  const mv = (await cutJob([square()], { lead: { leadIn: true, leadOut: false, length: 2, angle: 90, arc: false, overcut: 0 } }, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 1);
+  const i = mv.starts[0];
+  const p = startPtOf(mv, i);
+  // Quadrat world (100,100)–(110,110) → Maschine x 100…110, y 290…300; der Anschnitt beginnt außerhalb
+  assert.ok(!(p[0] >= 100 - 1e-9 && p[0] <= 110 + 1e-9 && p[1] >= 290 - 1e-9 && p[1] <= 300 + 1e-9), JSON.stringify(p));
+  // Anfahrfahrt endet genau am Einschaltpt (Lead-in-Strecke ist die erste Laserbewegung)
+  assert.deepEqual(p, firstRapid(mv));
+});
+
+await test('Startpunkte: Anstechpause mit Strahlleistung zählt, leistungslose Bahn nicht', async () => {
+  const pierced = (await cutJob([square()], { power: 0, dwell: { start: 500, end: 0, cutThrough: true, power: 50 } }, manualOff, undefined, true)).moves;
+  assert.equal(pierced.starts.length, 1, 'Anstechen mit Strahlleistung ist ein geplanter Laserstart');
+  assert.ok(pierced.dwell[pierced.starts[0]] > 0 && pierced.dwellS[pierced.starts[0]] > 0);
+  const cold = (await cutJob([square()], { power: 0 }, manualOff, undefined, true)).moves;
+  assert.equal(cold.starts.length, 0, 'Bearbeitung ohne Laserwirkung bekommt keinen Punkt');
+});
+
+await test('Startpunkte: konturfolgende Füllung — ein Punkt je ausgegebener Bahn', async () => {
+  const mv = (await offsetJob([square()], 1, 2, 0, true)).moves;
+  const rings = ringsOf(mv);
+  assert.ok(rings.length > 1, `Ringe vorhanden: ${rings.length}`);
+  // ringsOf zählt jede Ringausgabe (je Durchgang wird jeder Ring erneut ausgegeben)
+  assert.equal(mv.starts.length, rings.length, 'ein Punkt je ausgegebener Bahn');
+  assert.equal(new Set(mv.starts).size, mv.starts.length);
+  for (const i of mv.starts) assert.equal(firstLaserMove(mv, i, i + 1), i);
+});
+
+await test('Startpunkte: Zeilenfüllung mit Überfahrweg markiert den Einschaltpunkt, nicht den Overscan-Einstieg', async () => {
+  const patch = { mode: 'fill' as const, speed: 6000, power: 30, interval: 1, overscan: 10 };
+  const mv = (await cutJob([square()], patch, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 1, 'ein Füllblock = ein Punkt, keine Punkte pro Zeile');
+  const i = mv.starts[0];
+  assert.ok(mv.f[i] > 0 && mv.s[i] > 0);
+  // Davor: angetriebene Annäherung auf den Zeilenanfang (s = 0), davor Eilgang zum Overscan-Punkt
+  assert.equal(mv.s[i - 1], 0);
+  assert.ok(mv.f[i - 1] > 0);
+  assert.equal(mv.f[i - 2], 0);
+  // Marker sitzt am Zeilenanfang (Einschalten), nicht am Overscan-Einstieg (einen Overscan weit entfernt)
+  const dEntry = Math.hypot(mv.x[i - 1] - mv.x[i - 2], mv.y[i - 1] - mv.y[i - 2]);
+  assert.ok(dEntry > 1e-9, `Overscan-Einstieg weicht ab: ${dEntry}`);
+});
+
+await test('Startpunkte: Kreuzschraffur liefert einen Punkt je Richtung', async () => {
+  const patch = { mode: 'fill' as const, speed: 3000, power: 30, interval: 1, crossHatch: true };
+  const mv = (await cutJob([square()], patch, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 2, 'zwei Richtungen = zwei Füllblock-Starts');
+  for (const i of mv.starts) assert.ok(mv.f[i] > 0 && mv.s[i] > 0);
+});
+
+await test('Startpunkte: Flutfüllung markiert jeden Füllblock (Form)', async () => {
+  const objs = [square(100, 100, 10, 1), square(200, 100, 10, 2)];
+  const patch = { mode: 'fill' as const, speed: 3000, power: 30, interval: 1, floodFill: true };
+  const mv = (await cutJob(objs, patch, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 2, 'eine Form = ein Flutfüllblock');
+  for (const i of mv.starts) assert.ok(mv.f[i] > 0 && mv.s[i] > 0);
+});
+
+await test('Startpunkte: Exportjob erfasst keine Startpunkte (nur Vorschau-Metadaten)', async () => {
+  const mv = (await cutJob([cornerObj], {}, manualOff)).moves;
+  assert.equal(mv.starts.length, 0);
+});
+
+await test('Startpunkte: offene Bahn folgt der ausgegebenen Richtung, nicht dem ersten Objektknoten', async () => {
+  // Linie (300,200)→(100,200); der Kopf steht bei (0,0), also liegt das letzte Ende näher:
+  // mit Leerweg-Optik dreht die Ausgabe die Richtung um.
+  const rev: Obj = { id: 9, m: [1, 0, 0, 1, 0, 0], layer: 1, shape: { kind: 'path', subs: [{ closed: false, nodes: [{ x: 300, y: 200 }, { x: 100, y: 200 }] }] } };
+  const mv = (await cutJob([rev], {}, { optInnerFirst: false, optTravel: true, optGroup: false }, undefined, true)).moves;
+  assert.equal(mv.starts.length, 1, 'eine offene Bahn = ein Punkt');
+  assert.equal(firstLaserMove(mv, mv.starts[0], mv.starts[0] + 1), mv.starts[0]);
+  // Maschine y = 400 − 200; Marker am tatsächlich angefahrenen Ende (100,200), nicht am Objektanfang (300,200)
+  assert.deepEqual(startPtOf(mv, mv.starts[0]), [100, 200]);
+});
+
+await test('Startpunkte: Kerf-versetzte Kontur markiert den Versatz, nicht die Originalkante', async () => {
+  const mv = (await cutJob([square()], { kerf: 0.2 }, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 1);
+  const p = startPtOf(mv, mv.starts[0]) as [number, number];
+  assert.equal(firstLaserMove(mv, mv.starts[0], mv.starts[0] + 1), mv.starts[0]);
+  // Quadrat world (100,100)–(110,110) → Maschine x 100…110, y 290…300; Kerf 0,2 → Versatz 0,1 nach außen
+  const onOrig = ((p[0] === 100 || p[0] === 110) && p[1] >= 290 && p[1] <= 300) || ((p[1] === 290 || p[1] === 300) && p[0] >= 100 && p[0] <= 110);
+  assert.ok(!onOrig, `Marker liegt auf dem Versatz, nicht auf der Originalkante: ${JSON.stringify(p)}`);
+  const dx = p[0] < 100 ? 100 - p[0] : p[0] > 110 ? p[0] - 110 : 0,
+    dy = p[1] < 290 ? 290 - p[1] : p[1] > 300 ? p[1] - 300 : 0;
+  assert.ok(Math.hypot(dx, dy) <= 0.2 + 1e-9, `Kerf-Abstand passt: ${JSON.stringify(p)}`);
+});
+
+await test('Startpunkte: Perforation erzeugt keinen Punkt je Lücke', async () => {
+  const mv = (await cutJob([square(100, 100, 20)], { perf: { enabled: true, on: 1, off: 1 } }, manualOff, undefined, true)).moves;
+  assert.equal(mv.starts.length, 1, 'eine perforierte Kontur = ein Punkt');
+  assert.equal(firstLaserMove(mv, mv.starts[0], mv.starts[0] + 1), mv.starts[0]);
+});
+
+await test('Startpunkte: Overlay überspringt Raster — Vektoren laufen wie im Vorschaujob', async () => {
+  const img: Obj = { id: 7, m: [1, 0, 0, 1, 50, 50], layer: 1, shape: { kind: 'image', asset: 'fehlt-overlay', w: 20, h: 20, pxW: 100, pxH: 100 } as never };
+  const doc = loadDoc({ bed: { w: 400, h: 400 }, objs: [square(), img], layers: {} });
+  const dev = { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false, optInnerFirst: false, optTravel: false };
+  const inp = { doc, layer: (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80 }), imgLayer: () => defaultImageLayer(), device: dev };
+  const full = await buildJob({ ...inp, forPreview: true });
+  const over = await buildJob({ ...inp, forPreview: true, overlay: true });
+  const vec = await cutJob([square()], {}, manualOff, undefined, true);
+  assert.ok(full.warnings.some((w) => w.includes('noch nicht geladen')), 'Vollvorschau meldet das fehlende Bild');
+  assert.ok(!over.warnings.some((w) => w.includes('noch nicht geladen')), 'Overlay warnt nicht über übersprungenes Raster');
+  assert.ok(sameMoves(over.moves, vec.moves, over.offset), 'Vektoren identisch zum reinen Vektorjob');
+  assert.deepEqual(over.moves.starts, vec.moves.starts, 'gleiche Marker wie ohne Bild');
+});
+
+await test('Startpunkte: Overlay löst trotz undecodiertem bearbeitetem Bild auf (kein asset-unavailable)', async () => {
+  const edited: Obj = { id: 7, m: [1, 0, 0, 1, 50, 50], layer: 1, shape: { kind: 'image', asset: 'fehlt-edited', w: 20, h: 20, pxW: 100, pxH: 100, edit: {} } as never };
+  const doc = loadDoc({ bed: { w: 400, h: 400 }, objs: [square(), edited], layers: {} });
+  const dev = { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false, optInnerFirst: false, optTravel: false };
+  const inp = { doc, layer: (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80 }), imgLayer: () => defaultImageLayer(), device: dev };
+  await assert.rejects(buildJob({ ...inp, forPreview: true }), /asset-unavailable/, 'Vollvorschau scheitert am undecodierten Raster');
+  const over = await buildJob({ ...inp, forPreview: true, overlay: true });
+  assert.equal(over.moves.starts.length, 1, 'Vektor-Marker trotz undecodiertem Bild');
+  assert.equal(firstLaserMove(over.moves, over.moves.starts[0], over.moves.starts[0] + 1), over.moves.starts[0]);
+});
+
+await test('Startpunkte: verschobener Ursprung verschiebt Export, Vorschau bleibt am Bett', async () => {
+  const doc = loadDoc({ bed: { w: 400, h: 400 }, objs: [square()], layers: {} });
+  const dev = { ...newDevice({ fw: 'fluidnc' }), startFrom: 'current' as const, jobOrigin: 6, returnHome: false, optInnerFirst: false, optTravel: false };
+  const inp = { doc, layer: (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80 }), imgLayer: () => defaultImageLayer(), device: dev, position: { x: 123, y: 77 } };
+  const prev = await buildJob({ ...inp, forPreview: true });
+  const real = await buildJob(inp);
+  assert.ok(sameMoves(prev.moves, real.moves, real.offset), 'Vorschau gegen Job: gleiche Bahnen plus Ursprung');
+  assert.ok(real.offset.x || real.offset.y, 'Ursprung verschiebt den Job');
+  for (const i of prev.moves.starts) assert.equal(firstLaserMove(prev.moves, i, i + 1), i);
+  // Vorschau-Marker liegen auf der Bettgeometrie (Quadrat Maschine y 290…300), nicht auf dem Versatz
+  for (const i of prev.moves.starts) {
+    const p = startPtOf(prev.moves, i) as [number, number];
+    const onRect = ((p[0] === 100 || p[0] === 110) && p[1] >= 290 && p[1] <= 300) || ((p[1] === 290 || p[1] === 300) && p[0] >= 100 && p[0] <= 110);
+    assert.ok(onRect, `Vorschau-Marker am Bett: ${JSON.stringify(p)}`);
+  }
+});
+
+await test('Startpunkte: Export-G-Code ist mit und ohne Marker-Erfassung identisch', async () => {
+  const exp = await cutJob([cornerObj], {}, manualOff, cornerOrder);
+  const prev = await cutJob([cornerObj], {}, manualOff, cornerOrder, true);
+  assert.ok(sameMoves(exp.moves, prev.moves, exp.offset), 'nur Metadaten unterscheiden sich');
+  assert.deepEqual(exp.moves.starts, [], 'Export erfasst nichts');
+  assert.equal(prev.moves.starts.length, 1, 'Vorschau erfasst einen Punkt');
+  const d = { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false };
+  const gExp = writeGCode(exp, d, estimate(exp.moves, d)).lines;
+  // Marker-Erfassung schreibt keine Bahnen: gleiche Bewegungssätze → gleicher G-Code
+  const shadow = { ...prev, moves: { ...prev.moves, starts: [] as number[], captureStarts: false } };
+  const gPrev = writeGCode(shadow, d, estimate(shadow.moves, d)).lines;
+  assert.deepEqual(gPrev, gExp, 'G-Code hängt nicht an der Marker-Erfassung');
+});
+
+await test('Startpunkte: verzögerte Planung veröffentlicht nur den neuesten Stand', async () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const layerFn = (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80 });
+  const mkEd = (x: number) => ({
+    showStartPoints: true, startPointsCache: null, startPointsTimer: null, startPointsGen: 0,
+    doc: loadDoc({ bed: { w: 400, h: 400 }, objs: [square(x, 100, 10, 1)], layers: {} }),
+    sel: [], redraw() {}, layer: layerFn, imgLayer: () => defaultImageLayer(),
+  }) as unknown as Editor;
+  const ed = mkEd(100);
+  const g0 = ed.startPointsGen;
+  scheduleStartPoints(ed);
+  scheduleStartPoints(ed);
+  // Dokumentwechsel vor dem Ablauf: nur der neueste Stand darf veröffentlicht werden
+  ed.doc = loadDoc({ bed: { w: 400, h: 400 }, objs: [square(200, 100, 10, 1)], layers: {} });
+  scheduleStartPoints(ed);
+  assert.equal(ed.startPointsGen, g0 + 3, 'jeder Anlauf erhöht die Generation');
+  assert.equal(ed.startPointsCache, null, 'bis zum Ergebnis verborgen');
+  await sleep(500);
+  assert.equal(ed.startPointsCache?.length, 1, 'genau ein Stand veröffentlicht');
+  const mx = ed.startPointsCache![0].x;
+  assert.ok(mx >= 200 && mx <= 210, `Marker vom neuesten Dokument: ${mx}`);
+});
+
+await test('Startpunkte: Abschalten verwirft ausstehende Planung', async () => {
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const layerFn = (i: number) => normalizeLayer({ ...defaultLayer(i), mode: 'line' as const, speed: 600, power: 80 });
+  const ed = {
+    showStartPoints: true, startPointsCache: null, startPointsTimer: null, startPointsGen: 0,
+    doc: loadDoc({ bed: { w: 400, h: 400 }, objs: [square(100, 100, 10, 1)], layers: {} }),
+    sel: [], redraw() {}, layer: layerFn, imgLayer: () => defaultImageLayer(),
+  } as unknown as Editor;
+  scheduleStartPoints(ed);
+  cancelStartPoints(ed);
+  assert.equal(ed.startPointsCache, null, 'sofort verborgen');
+  assert.equal(ed.startPointsTimer, null, 'kein Timer mehr ausstehend');
+  await sleep(400);
+  assert.equal(ed.startPointsCache, null, 'abgebrochener Lauf blendet nichts mehr ein');
 });
 
 await test('Ecke-Start: ohne Flag kein Verhalten (gleiche Moves und Warnungen)', async () => {

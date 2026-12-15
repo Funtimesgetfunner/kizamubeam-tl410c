@@ -27,6 +27,8 @@ Le nuove impostazioni non cambiano mai da sole il comportamento precedente: con 
 
 I dialoghi il cui contenuto non entra ricevono una maniglia nell'angolo in basso a destra per ingrandirli; ogni dialogo ricorda la propria dimensione. Un doppio clic sulla maniglia ripristina la dimensione predefinita, un doppio clic sulla barra del titolo rende il dialogo alto quanto il suo contenuto.
 
+In **Aspetto → Area di lavoro**, attiva **Mostra punti di inizio laser** per vedere dove il laser si accende per la prima volta lungo ogni contorno o blocco di riempimento pianificato. I punti compaiono sulla tela e nell’anteprima del lavoro. L’opzione è disattivata per impostazione predefinita e non modifica il lavoro.
+
 ## Dimensioni del testo {#font-sizes}
 
 In **Modifica → Impostazioni → Aspetto** puoi impostare separatamente le dimensioni del testo per controlli e menu, testi di supporto, valori e output tecnici ed etichette dell’area di lavoro (80%, 100%, 125% o 150%). Solo il campione cambia subito; **OK** applica le dimensioni e **Annulla** le scarta. Scegli il 100% per ripristinare un gruppo oppure usa il pulsante sotto il campione per ripristinarli tutti prima di confermare. Documenti ed esportazioni restano invariati; i tooltip nativi mantengono la dimensione del testo di sistema.

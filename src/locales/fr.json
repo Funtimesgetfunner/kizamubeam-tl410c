@@ -1,4 +1,9 @@
 {
+  "Laserstart Punkte Anzeige Vorschau Einschalten": "points de départ laser afficher aperçu",
+  "Laserstartpunkte anzeigen": "Afficher les points de départ laser",
+  "Farbe der Laserstartpunkte": "Couleur des points de départ laser",
+  "Laserstart Punkte Farbe Marker Anzeige": "points départ laser couleur marqueur affichage",
+  "Füllfarbe der Startpunkt-Marker in Arbeitsfläche und Jobvorschau; der Rand bleibt zum Untergrund kontrastreich.": "Couleur de remplissage des marqueurs de points de départ dans l’espace de travail et l’aperçu ; la bordure reste bien contrastée avec le fond.",
   "Testfeuer nicht gestartet: Sicherheitsstatus konnte nicht gespeichert werden. Lokalen Speicher freigeben und erneut versuchen.": "Tir d'essai non démarré : l'état de sécurité n'a pas pu être enregistré. Libérez de l'espace dans le stockage local et réessayez.",
   "Testfeuer blockiert: Laser-Override muss als 100 % bestätigt sein. Laser-Override auf 100 % setzen und aktuelle Statusmeldung abwarten.": "Tir d'essai bloqué : l'ajustement temporaire de la puissance laser doit être confirmé à 100 %. Réglez-le à 100 % et attendez l'actualisation de l'état.",
   "Testfeuer nicht unterstützt": "Tir d'essai non pris en charge",
@@ -34,6 +39,7 @@
   "Energie": "Énergie",
   "Geben Sie eine nicht negative elektrische Leistung in Watt ein. Lassen Sie unbekannte Werte leer; geben Sie 0 nur bei einem bekannten Nullwert ein.": "Saisissez une puissance électrique positive ou nulle en watts. Laissez les valeurs inconnues vides ; saisissez 0 uniquement si la consommation est réellement nulle.",
   "Elektrische Grundleistung der Maschine (W), ohne Laser und Zubehör": "Puissance électrique de base de la machine (W), hors laser et accessoires",
+  "Zeigt je geplanter Kontur und Füllblock einen Punkt, an dem der Laser laut berechneten Job einschaltet — in der Arbeitsfläche und der Jobvorschau.": "Affiche un point par contour et bloc de remplissage planifié où le laser s’allume selon le travail calculé, dans l’espace de travail et dans l’aperçu du travail.",
   "Zusätzliche elektrische Laserleistung bei 0% (W)": "Puissance électrique supplémentaire du laser à 0 % (W)",
   "Zusätzliche elektrische Laserleistung bei 50% (W)": "Puissance électrique supplémentaire du laser à 50 % (W)",
   "Zusätzliche elektrische Laserleistung bei 100% (W)": "Puissance électrique supplémentaire du laser à 100 % (W)",

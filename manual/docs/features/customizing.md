@@ -27,6 +27,8 @@ New settings never change the previous behaviour by themselves: the defaults kee
 
 Dialogs whose content does not fit get a grip in the bottom-right corner to make them larger; the size is remembered per dialog. A double-click on the grip restores the default size, a double-click on the title bar makes the dialog as tall as its content.
 
+Under **Appearance → Canvas**, turn on **Show laser start points** to see where the laser first turns on along each planned contour or fill block. Markers appear on the canvas and in the job preview. In dense jobs, nearby markers may be grouped. The setting is off by default and does not change the job.
+
 ## Font sizes
 
 Under **Edit → Settings → Appearance**, set font sizes separately for controls and menus, supporting text, technical values and output, and workspace labels (80%, 100%, 125% or 150%). Only the sample changes immediately; **OK** applies the sizes and **Cancel** discards them. Choose 100% to reset one group, or use the button below the sample to reset all groups before confirming. Documents and exports are unchanged; native tooltips keep their system font size.

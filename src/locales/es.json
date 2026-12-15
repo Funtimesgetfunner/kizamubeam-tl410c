@@ -1,4 +1,9 @@
 {
+  "Laserstart Punkte Anzeige Vorschau Einschalten": "puntos de inicio láser mostrar vista previa",
+  "Laserstartpunkte anzeigen": "Mostrar puntos de inicio del láser",
+  "Farbe der Laserstartpunkte": "Color de los puntos de inicio del láser",
+  "Laserstart Punkte Farbe Marker Anzeige": "puntos inicio láser color marcador mostrar",
+  "Füllfarbe der Startpunkt-Marker in Arbeitsfläche und Jobvorschau; der Rand bleibt zum Untergrund kontrastreich.": "Color de relleno de los marcadores de puntos de inicio en el área de trabajo y la vista previa; el borde mantiene un alto contraste con el fondo.",
   "Testfeuer nicht gestartet: Sicherheitsstatus konnte nicht gespeichert werden. Lokalen Speicher freigeben und erneut versuchen.": "La prueba de disparo no se ha iniciado: no se pudo guardar el estado de seguridad. Libere almacenamiento local y vuelva a intentarlo.",
   "Testfeuer blockiert: Laser-Override muss als 100 % bestätigt sein. Laser-Override auf 100 % setzen und aktuelle Statusmeldung abwarten.": "Prueba de disparo bloqueada: el ajuste de potencia del láser debe estar confirmado al 100 %. Ajústelo al 100 % y espere un informe de estado actualizado.",
   "Testfeuer nicht unterstützt": "Prueba de disparo no compatible",
@@ -34,6 +39,7 @@
   "Energie": "Energía",
   "Geben Sie eine nicht negative elektrische Leistung in Watt ein. Lassen Sie unbekannte Werte leer; geben Sie 0 nur bei einem bekannten Nullwert ein.": "Introduzca una potencia eléctrica no negativa en vatios. Deje vacíos los valores desconocidos; introduzca 0 solo si sabe que es cero.",
   "Elektrische Grundleistung der Maschine (W), ohne Laser und Zubehör": "Potencia eléctrica base de la máquina (W), sin láser ni accesorios",
+  "Zeigt je geplanter Kontur und Füllblock einen Punkt, an dem der Laser laut berechneten Job einschaltet — in der Arbeitsfläche und der Jobvorschau.": "Muestra un punto por cada contorno y bloque de relleno planificado donde el láser se activa según el trabajo calculado, en el área de trabajo y en la vista previa del trabajo.",
   "Zusätzliche elektrische Laserleistung bei 0% (W)": "Potencia eléctrica adicional del láser al 0% (W)",
   "Zusätzliche elektrische Laserleistung bei 50% (W)": "Potencia eléctrica adicional del láser al 50% (W)",
   "Zusätzliche elektrische Laserleistung bei 100% (W)": "Potencia eléctrica adicional del láser al 100% (W)",
