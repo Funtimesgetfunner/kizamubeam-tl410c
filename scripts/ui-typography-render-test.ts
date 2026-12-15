@@ -5,6 +5,7 @@ import { Editor } from '../src/editor';
 import { newDoc, defaultLayer, type Obj, type Mat } from '../src/model';
 import { DEFAULT_GRID } from '../src/grid';
 import { resolveTypography, type TypographyPreset } from '../src/uiTypography';
+import { textLayout } from '../src/geom';
 import { SNAP_LABELS } from '../src/snap';
 import { RULER } from '../src/editor/shared';
 import { emptySketch, addPt, addLine, addCon, sketchJson } from '../src/sketch/model';
@@ -182,6 +183,25 @@ test('render: document text geometry, font and model do not follow any UI typogr
     assert.deepEqual(one(recording.calls, 'strokeText', 'Document text'), baseline);
     assert.equal(JSON.stringify(ed.doc), before, 'render is document-immutable');
   }
+});
+
+test('render: text with bold offset and pending font draws an explicit loading frame, not silent thin text', () => {
+  const { ed, recording } = editor(100);
+  const shape = { kind: 'text', text: 'QqAg', font: 'Offline missing font', size: 7, bold: false, italic: false,
+    upper: false, align: 'left', hSpace: 0, vSpace: 0, embolden: { value: 0.5, unit: 'mm' } } as const;
+  const obj: Obj = { id: 2, layer: 0, m: [1, 0, 0, 1, 12, 18], shape: { ...shape } };
+  ed.doc.objs = [obj];
+  const before = JSON.stringify(ed.doc);
+  ed.render();
+  const box = textLayout(shape as never).box;
+  // Non-identity view from the harness: zoom 2.5, pan (73, -31), dpr 2.
+  const glyph = recording.calls.find((c) => (c.op === 'fillText' || c.op === 'strokeText') && c.args[0] === 'QqAg');
+  assert.ok(glyph, 'pending font still draws the thin fallback glyphs');
+  const frame = recording.calls.find((c) => c.op === 'strokeRect' && c.args.length === 4
+    && c.args.every((v, i) => v === [box.x, box.y, box.w, box.h][i]));
+  assert.ok(frame, 'explicit pending frame around the text box');
+  assert.ok(Math.abs(frame.mat[0]) > 1.5, 'frame transform carries the zoomed view');
+  assert.equal(JSON.stringify(ed.doc), before, 'render is document-immutable');
 });
 
 test('render: sketch constraint label offset scales once, including its hit box', () => {

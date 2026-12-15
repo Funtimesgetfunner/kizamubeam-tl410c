@@ -2,6 +2,7 @@
 // QR-Codes mit Platzhaltern und Bauteile mit Formeln (GenShape.bind) auf allen Seiten neu berechnet.
 import { about, allObjs, clampRectCorners, GenShape, leaves, mul, Obj, OBJ_BIND_KEYS, ObjBindKey, ObjBinds, rotate, scale, translate } from '../model';
 import { bakeRectMatrix, boundsOf } from '../geom';
+import { emboldenOffset } from '../fonts';
 import { buildGen, genReady, genUpgrading, getGenerator, resolveBinds } from '../generators';
 import type { Issue } from '../generators';
 import {
@@ -243,7 +244,16 @@ export class EditorParams {
     }
     if (s.kind === 'polygon') setShape('sides', ((v) => (v === undefined ? v : Math.max(3, Math.min(64, Math.round(v)))))(val('sides')));
     if (s.kind === 'text') {
-      setShape('size', ((v) => (v === undefined ? v : Math.max(0.1, v)))(val('size')));
+      const v = val('size');
+      if (v !== undefined) {
+        const size = Math.max(0.1, v);
+        try {
+          emboldenOffset(s.embolden, size);
+          setShape('size', size);
+        } catch (error) {
+          issues.push({ key: 'size', level: 'error', msg: `${BIND_LABEL().size}: ${error instanceof Error ? error.message : String(error)}` });
+        }
+      }
       setShape('maxW', ((v) => (v === undefined ? v : Math.max(0, v)))(val('maxW')));
       setShape('maxH', ((v) => (v === undefined ? v : Math.max(0, v)))(val('maxH')));
     }

@@ -9,7 +9,8 @@ const result = await build({
   stdin: { resolveDir: process.cwd(), loader: 'ts', contents: String.raw`
 import { bindEditorToolbarDialogs, createEditorToolbarControls } from './src/toolbars/controls';
 import { createState } from './src/toolbars/model';
-import { onFontListChanged, refreshFonts } from './src/fonts';
+import { commitPendingInput } from './src/dom';
+import { emboldenOffset, onFontListChanged, refreshFonts } from './src/fonts';
 import './src/style.css';
 
 window.runToolbarControlChecks = async () => {
@@ -22,6 +23,7 @@ window.runToolbarControlChecks = async () => {
   const rect = obj({ kind: 'rect', r: 2 }), polygon = obj({ kind: 'polygon', sides: 5, star: false });
   const defaults = { kind: 'text', text: 'Hello', font: 'Arial', size: 5, hSpace: 0, vSpace: 0, align: 'left', bold: false, italic: false, upper: false };
   const text = obj({ ...defaults });
+  const text2 = obj({ ...defaults, size: 10 });
   const ed = {
     doc: { bed: { w: 300, h: 200 } }, sel: [rect], tool: 'select', textDefaults: { ...defaults },
     rectRadius: 1, polySides: 6, polyStar: false, pencilTolerance: 0.1, pencilClosed: false,
@@ -29,6 +31,7 @@ window.runToolbarControlChecks = async () => {
     nodeLasso: false, nodeSelCount: 0, shaperEdit: null,
     selBounds() { return this.sel.length ? { ...box } : null; },
     selTexts() { return this.sel.filter(o => o.shape.kind === 'text'); },
+    setSel(sel) { commitPendingInput(); this.sel = sel; this.emit(); },
     selImages() { return this.sel.filter(o => o.shape.kind === 'image'); },
     selBarcodes() { return this.sel.filter(o => o.shape.kind === 'barcode'); },
     selGens() { return this.sel.filter(o => o.shape.kind === 'gen'); },
@@ -43,7 +46,19 @@ window.runToolbarControlChecks = async () => {
     },
     setObjBind(o, key, src, options) { calls.push({ type: 'formula', key, src, options }); return []; },
     dropObjBind() {}, rotateBy() {}, updateShapes(kind, values) { calls.push({ type: kind, values }); this.emit(); },
-    updateTexts(values) { calls.push({ type: 'text', values }); Object.assign(this.textDefaults, values); this.selTexts().forEach(o => Object.assign(o.shape, values)); this.emit(); },
+    updateTexts(patch, onError) {
+      const edits = this.selTexts().map(o => ({ shape: o.shape, changes: typeof patch === 'function' ? patch(o.shape) : patch }));
+      try {
+        for (const { shape, changes } of edits) {
+          if ('embolden' in changes || changes.size !== undefined)
+            emboldenOffset('embolden' in changes ? changes.embolden : shape.embolden, changes.size ?? shape.size);
+        }
+      } catch (error) { onError(error.message); return false; }
+      calls.push({ type: 'text', values: typeof patch === 'function' ? 'function' : patch });
+      if (typeof patch !== 'function') Object.assign(this.textDefaults, patch);
+      edits.forEach(({ shape, changes }) => Object.assign(shape, changes));
+      this.emit();
+    },
     updateTextPath() {}, applyPathToText() {}, removePathFromText() {}, toggleTextWrap() {}, canApplyPathToText() { return false; },
     nodeTargets() { return []; }, segmentSelection() { return new Set(); },
     setSegmentType() {}, setNodeType() {}, deleteNodes() {},
@@ -133,6 +148,69 @@ window.runToolbarControlChecks = async () => {
     textA.host.classList.remove('toolbar-view'); delete textA.host.dataset.size;
     const bold = [...textA.host.querySelectorAll('button')].find(n => n.style.fontWeight === '700'); bold.click();
     check(text.shape.bold && [...textB.host.querySelectorAll('button')].some(n => n.style.fontWeight === '700' && n.classList.contains('on')), 'text feature native commits update peer view');
+    const offset = [...textA.host.querySelectorAll('label')].find(n => n.textContent.trim() === 'Konturverstärkung').querySelector('input');
+    const enterOffset = (value) => {
+      offset.focus();
+      offset.value = value;
+      offset.dispatchEvent(new Event('input', { bubbles: true }));
+      offset.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    };
+    enterOffset('5');
+    const beforeInvalidOffset = calls.length;
+    for (const invalid of ['-1', 'invalid']) {
+      enterOffset(invalid);
+      const error = document.getElementById(offset.getAttribute('aria-describedby'));
+      check(offset.value === '5' && text.shape.embolden.value === 5 && calls.length === beforeInvalidOffset
+        && offset.getAttribute('aria-invalid') === 'true' && error?.getAttribute('role') === 'status' && !!error.textContent,
+        'invalid bold offset leaves the value intact and exposes an announced field error: ' + invalid);
+    }
+    const nearError = offset.nextElementSibling;
+    check(document.activeElement === offset && nearError?.getAttribute('role') === 'status' && !!nearError.textContent,
+      'invalid input keeps the focus and shows the error next to the field');
+    enterOffset('0');
+    check(text.shape.embolden.value === 0 && !offset.hasAttribute('aria-invalid') && !offset.hasAttribute('aria-describedby'),
+      'zero explicitly disables the offset and clears the field error');
+    // Peer isolation: a pending offset commits to the previous selection when the selection changes.
+    enterOffset('5');
+    offset.focus();
+    offset.value = '7';
+    offset.dispatchEvent(new Event('input', { bubbles: true }));
+    ed.setSel([text2]);
+    check(text.shape.embolden?.value === 7 && text2.shape.embolden === undefined,
+      'pending offset commits to the previous selection, not the newly selected text');
+    ed.setSel([text]);
+    // Geometry-preserving unit switch per object: 20 % of 5 mm is 1 mm, of 10 mm is 2 mm.
+    ed.setSel([text, text2]);
+    enterOffset('20');
+    const unitBtn = [...textA.host.querySelectorAll('button')].find(n => n.textContent === '%');
+    unitBtn.click();
+    check(text.shape.embolden?.value === 1 && text.shape.embolden?.unit === 'mm'
+      && text2.shape.embolden?.value === 2 && text2.shape.embolden?.unit === 'mm' && unitBtn.textContent === 'mm'
+      && !unitBtn.hasAttribute('aria-invalid') && !offset.hasAttribute('aria-invalid'),
+      'unit switch converts each text with its own size and marks nothing on success');
+    // Rejected unit switch marks the unit button, not the numeric field (invalid value from a stored file).
+    text2.shape.embolden = { value: 1e15, unit: 'percent' };
+    ed.setSel([text2]);
+    unitBtn.click();
+    const btnError = document.getElementById(unitBtn.getAttribute('aria-describedby'));
+    check(text2.shape.embolden?.value === 1e15 && text2.shape.embolden?.unit === 'percent'
+      && unitBtn.getAttribute('aria-invalid') === 'true' && btnError?.getAttribute('role') === 'status' && !!btnError.textContent
+      && !offset.hasAttribute('aria-invalid'),
+      'rejected unit switch marks the unit button and leaves the value untouched');
+    text2.shape.embolden = undefined;
+    // Rejected font-size formula installs no binding and reports on the size field.
+    text.shape.embolden = { value: 10, unit: 'percent' };
+    ed.setSel([text]);
+    const sizeField = [...textA.host.querySelectorAll('label')].find(n => n.textContent.trim() === 'Höhe').querySelector('input');
+    const formulasBefore = calls.filter(c => c.type === 'formula').length;
+    sizeField.focus();
+    sizeField.value = 'pi * 1e16';
+    sizeField.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    const sizeError = document.getElementById(sizeField.getAttribute('aria-describedby'));
+    check(calls.filter(c => c.type === 'formula').length === formulasBefore && text.shape.size === 5
+      && sizeField.value !== 'pi * 1e16' && sizeField.getAttribute('aria-invalid') === 'true' && !!sizeError?.textContent
+      && document.activeElement === sizeField,
+      'rejected size formula installs no binding and keeps the focus on the size field');
     const originalAdd = EventTarget.prototype.addEventListener, originalRemove = EventTarget.prototype.removeEventListener;
     const listeners = new Map();
     EventTarget.prototype.addEventListener = function(type, fn, options) { if (this === document || this === window) listeners.set(fn, type); return originalAdd.call(this, type, fn, options); };
@@ -163,6 +241,7 @@ window.runToolbarControlChecks = async () => {
 };
 ` },
   bundle: true, write: false, outfile: 'fixture.js', format: 'esm', metafile: true,
+  external: ['node:module'], // Node-only branch of the optional WASM loaders.
   loader: { '.woff': 'empty', '.woff2': 'empty', '.png': 'dataurl', '.svg': 'dataurl' },
 });
 if (Object.keys(result.metafile.inputs).some(path => path === 'src/ui.ts' || path === 'src/main.ts'))

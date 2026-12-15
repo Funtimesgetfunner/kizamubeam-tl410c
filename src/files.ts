@@ -9,7 +9,7 @@ import { boundsOf, subsToD, shapeSubs, textLayout, textOutline } from './geom';
 import { assetImage, assetRgba, assetUrl, flipImageV, hashId, maskImageData, imageRasterGeometry, outputGrid, processedPng, processImage, processImageAsync, readDpi, registerAsset } from './images';
 import { DEFAULT_IMAGE_MAX_PIXELS, rasterizeImage, resolveImageRasterGeometry } from './imageRaster';
 import { convertLbrn, cutOrderGroupOverride, finishLbrnTexts, isLbrn, LbrnResult, loadCutOrderApply, TextMeasure } from './lbrn';
-import { loadedFont, loadFont, textGlyphRuns, textToSubs } from './fonts';
+import { emboldenOffset, loadedFont, loadFont, textGlyphRuns, textToSubs } from './fonts';
 import { importDxf, importSvg, ImportResult, ImportParseOptions, PathBuilder, transformSubs } from './importers';
 import { buildDxf, dpiScale, ExportItem, ExportOp, LayerInfo, limitImageDpi } from './vecexport';
 import { FallbackResolver, importPdfPages, isPdf } from './pdfimport';
@@ -355,21 +355,29 @@ function addRasterNotes(notes: Set<string>, capped: boolean) {
  * unabhängig von der Größe sichtbar, große Bilder als graue Fläche.
  */
 export function buildSvg(ed: Editor, opts: { preview?: boolean; notes?: Set<string> } = {}): string {
-  const { w, h } = ed.doc.bed;
-  const style = (i: number) => {
-    const L = ed.layer(i);
-    return { show: L.show, fill: L.mode === 'fill' };
-  };
+  const style = svgStyle(ed);
   if (opts.preview) return objsPreviewSvg(ed.doc.objs, style);
+  return svgDoc(ed.doc, style, opts.notes);
+}
+
+function svgDoc(input: { objs: Obj[]; bed: { w: number; h: number } }, style: LayerStyle, notes?: Set<string>): string {
+  const { w, h } = input.bed;
   return (
     `<?xml version="1.0" encoding="UTF-8"?>\n` +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${w}mm" height="${h}mm" viewBox="0 0 ${w} ${h}">\n` +
-    objsSvgParts(ed.doc.objs, style, false, {}, opts.notes).parts.join('\n') +
+    objsSvgParts(input.objs, style, false, {}, notes).parts.join('\n') +
     `\n</svg>\n`
   );
 }
 
 type LayerStyle = (layer: number) => { show: boolean; fill: boolean };
+
+function svgStyle(ed: Editor): LayerStyle {
+  return (i: number) => {
+    const L = ed.layer(i);
+    return { show: L.show, fill: L.mode === 'fill' };
+  };
+}
 
 /**
  * Kleine SVG-Vorschau nur um die Objekte herum (Vorlagen, Bibliothek). thumbs: verkleinerte Bilder nach
@@ -448,9 +456,24 @@ function objsSvgParts(objs: Obj[], style: LayerStyle, preview: boolean, thumbs: 
   return { parts, box };
 }
 
+export async function buildSvgForExport(ed: Editor, notes?: Set<string>): Promise<string> {
+  // Font preload and serialization bind to the same export input: snapshot the page first so a
+  // page switch during the pending font load cannot export the other page as thin <text>.
+  const input = { objs: ed.doc.objs, bed: { ...ed.doc.bed } };
+  const fonts = [];
+  for (const [o] of visibleLeaves(input.objs)) {
+    const s = o.shape;
+    if (s.kind === 'text' && ed.layer(o.layer).show && emboldenOffset(s.embolden, s.size)) {
+      fonts.push(loadFont(s.font, s.bold, s.italic));
+    }
+  }
+  await Promise.all(fonts);
+  return svgDoc(input, svgStyle(ed), notes);
+}
+
 export async function exportSvg(ed: Editor) {
   const notes = new Set<string>();
-  const svg = buildSvg(ed, { notes });
+  const svg = await buildSvgForExport(ed, notes);
   if (await saveText('export.svg', 'SVG', 'svg', 'image/svg+xml', svg) && notes.size) exportHint(ed, 'SVG', [...notes]);
 }
 
@@ -630,6 +653,7 @@ export async function exportItems(ed: Editor, objs: Obj[], withImages: boolean, 
           continue;
         }
         if (ts.weld) notes.add(t('Geschweißter Text wurde als Umriss exportiert.'));
+        else if (emboldenOffset(ts.embolden, ts.size)) notes.add(t('Text mit Konturverstärkung wurde als Umriss exportiert.'));
         else if (lf.fallback) notes.add(t('Text mit fehlender Schrift „{font}“ wurde als Umriss exportiert (Ersatzschrift).', { font: ts.font }));
         else notes.add(t('Text in „{font}“ wurde als Umriss exportiert (Schriftdatei nicht lesbar).', { font: ts.font }));
       }

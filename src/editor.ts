@@ -11,6 +11,7 @@ import { onImageReady } from './images';
 import { scheduleStartPoints } from './startPoints';
 import { BoolBase } from './ops';
 import { onFontLoaded } from './fonts';
+import { commitPendingInput } from './dom';
 import { onDisplayUnit } from './units';
 import { EdgePick } from './joints';
 import { Box, boundsOf, hitLeaf } from './geom';
@@ -641,6 +642,9 @@ export class Editor {
     return boundsOf(this.sel);
   }
   setSel(objs: Obj[]) {
+    // A pending toolbar edit belongs to the previous selection: flush it first so a
+    // canvas click on another text does not apply the old input to the new selection.
+    commitPendingInput();
     if (this.isolation) objs = objs.filter((o) => this.isolation!.ids.has(o.id) || !this.isolation!.known.has(o.id));
     for (const o of this.nodeSets.keys()) if (!objs.includes(o)) this.nodeSets.delete(o);
     for (const o of this.segmentSets.keys()) if (!objs.includes(o)) this.segmentSets.delete(o);

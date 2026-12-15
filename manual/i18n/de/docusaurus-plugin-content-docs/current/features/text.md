@@ -15,6 +15,7 @@ Die **Textleiste** unter der Eigenschaftenleiste enthält alle Textoptionen: Sch
 | Option | Wirkung |
 |---|---|
 | **Vereinen** | Verschmilzt überlappende Buchstaben zu einer Kontur, für Schreibschriften oder engen Zeichenabstand. |
+| **Konturverstärkung** | Verstärkt die Konturen des ausgewählten Texts. Der Text bleibt editierbar. Gib den Versatz pro Kante in Millimetern oder als Prozentsatz der Schriftgröße ein. Die Verstärkung lässt sich mit dem Fettschnitt kombinieren; `0` schaltet sie aus. Der Einheitenwechsel rechnet jeden ausgewählten Text mit seiner eigenen Schriftgröße um, die Geometrie bleibt also gleich. |
 | **Umbrechen** / **Max. Breite** | Bricht Zeilen an Wortgrenzen bei der Rahmenbreite um; der Rahmen wächst nach unten. Ziehen an den seitlichen Griffen bricht den Text neu um. |
 | **Max. Höhe** | Verkleinert einen zu hohen Block gleichmäßig. |
 | **Verkleinern** | Verkleinert einen zu breiten Text, statt ihn zu stauchen. |

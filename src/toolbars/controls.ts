@@ -3,7 +3,7 @@ import { ICONS } from '../icons';
 import type { BarcodeShape, GenShape, ImageShape, Obj, ObjBindKey, RectCorners, TextShape } from '../model';
 import { rectCorners } from '../model';
 import { evaluate, formatNumber, namesIn } from '../params';
-import { hasFontManager, isFallbackFont, localFontStatus, onFontListChanged, refreshFonts, requestLocalFonts, systemFonts } from '../fonts';
+import { convertEmboldenUnit, emboldenOffset, hasFontManager, isFallbackFont, localFontStatus, onFontListChanged, refreshFonts, requestLocalFonts, systemFonts } from '../fonts';
 import { openFontManager } from '../fontManager';
 import { createFontPicker } from '../fontPicker';
 import { f2, h, iconBtn, numInput, sep, setIcon, setVal } from '../dom';
@@ -78,7 +78,7 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
   void loadFontList();
   const single = () => ed.sel.length === 1 ? ed.sel[0] : null;
   const say = (msg: string) => ((ed.hint = msg), ed.emit('tool'));
-  const formula = (key: ObjBindKey) => (src: string): boolean => {
+  const formula = (key: ObjBindKey, opts?: { validate?: (v: number) => string | null; onInvalid?: (message: string) => void }) => (src: string): boolean => {
     const o = single();
     if (!src) {
       if (!o?.bind?.[key]) return false;
@@ -88,12 +88,28 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
     if (!namesIn(src).length) return false;
     if (!o) return say(t('Formeln gehen nur bei einem einzelnen Objekt. Mehrere Objekte vorher gruppieren.')), false;
     if ((key === 'w' || key === 'h') && o.shape.kind === 'gen') return say(t('Die Größe parametrischer Bauteile kommt aus ihren Parametern; dort eine Formel eintragen.')), false;
+    // Validate before installing the binding: a rejected value must not snapshot or bind.
+    if (opts?.validate) {
+      try {
+        const r = evaluate(src);
+        if (typeof r === 'number') {
+          const problem = opts.validate(r);
+          if (problem) {
+            if (opts.onInvalid) opts.onInvalid(problem);
+            else say(problem);
+            return false;
+          }
+        }
+      } catch {
+        /* not evaluable yet: applyObjBinds reports it without crashing */
+      }
+    }
     const issues = ed.setObjBind(o, key, src, { anchor: [ax, ay], lock });
     say(issues.length ? issues.map((i) => i.msg).join('; ') : t('Formel gesetzt: ändert sich ein Parameter, wird der Wert neu berechnet. Eine Zahl eintragen löst die Formel.'));
     return true;
   };
-  const plain = (keys: ObjBindKey[], f: (v: number) => void) => (v: number) => {
-    f(v);
+  const plain = (keys: ObjBindKey[], f: (v: number) => void | false) => (v: number) => {
+    if (f(v) === false) return false;
     ed.dropObjBind(ed.sel, keys);
     refresh();
   };
@@ -544,7 +560,29 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
       bindField(fSides, 'sides', String(pv.sides), (o) => o.shape.kind === 'polygon'); starBtn.classList.toggle('on', pv.star);
     } };
   });
-  register('text', t('Textleiste'), () => !!ed.selTexts().length || ed.tool === 'text', (_context, available) => {
+  register('text', t('Textleiste'), () => !!ed.selTexts().length || ed.tool === 'text', (context, available) => {
+    const textError = h('span', { id: `${context.instanceId}-text-error`, role: 'status' });
+    let invalidControl: HTMLElement | null = null;
+    const clearTextError = () => {
+      invalidControl?.removeAttribute('aria-invalid');
+      invalidControl?.removeAttribute('aria-describedby');
+      invalidControl = null;
+      textError.textContent = '';
+    };
+    const showTextError = (control: HTMLElement, message: string) => {
+      clearTextError();
+      invalidControl = control;
+      control.setAttribute('aria-invalid', 'true');
+      control.setAttribute('aria-describedby', textError.id);
+      textError.textContent = message;
+      // The toolbar scrolls and the error sat at its end: keep it next to the offending control.
+      control.after(textError);
+      textError.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    };
+    const commitTextChange = (control: HTMLElement, patch: Parameters<typeof ed.updateTexts>[0]) => {
+      clearTextError();
+      return ed.updateTexts(patch, (message) => showTextError(control, message));
+    };
     const fontPicker = createFontPicker(ed, {
       initial: fontNames,
       current: () => { const ts = ed.selTexts(); return ts.length ? (ts[0].shape as TextShape).font : ed.textDefaults.font; },
@@ -581,7 +619,21 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
       },
     }) as HTMLButtonElement;
     pickers.add(fontPicker);
-    const fSize = numInput('small', plain(['size'], (v) => v > 0 && ed.updateTexts({ size: v })), t('Schriftgröße (mm)'), formula('size'), LEN);
+    // A rejected size must not install a binding or snapshot: validate the evaluated size first.
+    const sizeProblem = (v: number): string | null => {
+      const ts = ed.selTexts();
+      if (ts.length !== 1) return null;
+      try {
+        emboldenOffset((ts[0].shape as TextShape).embolden, Math.max(0.1, v));
+        return null;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+    const fSize: HTMLInputElement = numInput('small', plain(['size'], (v) => v > 0 && commitTextChange(fSize, { size: v })), t('Schriftgröße (mm)'), formula('size', {
+      validate: sizeProblem,
+      onInvalid: (message) => showTextError(fSize, message),
+    }), LEN);
     const fHs = numInput('small', (v) => ed.updateTexts({ hSpace: v }), t('Zeichenabstand (mm)'), undefined, LEN);
     const fVs = numInput('small', (v) => ed.updateTexts({ vSpace: v }), t('Zeilenabstand (mm)'), undefined, LEN);
     const tog = (label: string, key: 'bold' | 'italic' | 'upper' | 'rtl', title: string) => {
@@ -615,6 +667,21 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
     const vtProps = h('span', { class: 'field' }, h('label', {}, t('Versatz|Variabler Text'), fVtOff), bVtDlg);
     const fMaxW = numInput('small', plain(['maxW'], (v) => ed.updateTexts({ maxW: Math.max(0, v) })), t('Höchstbreite (mm): breitere Zeilen werden gestaucht (mit „Verkleinern“ verkleinert, mit „Umbrechen“ umbrochen), 0 = aus'), formula('maxW'), LEN);
     const fMaxH = numInput('small', plain(['maxH'], (v) => ed.updateTexts({ maxH: Math.max(0, v) })), t('Höchsthöhe (mm): ein höherer Textblock wird gleichmäßig verkleinert, 0 = aus'), formula('maxH'), LEN);
+    let emboldenUnit: NonNullable<TextShape['embolden']>['unit'] = 'percent';
+    const bEmboldenUnit = h('button', { class: 'toggle', title: t('Einheit wechseln: % der Schriftgröße oder mm') }, '%');
+    const fEmbolden: HTMLInputElement = numInput('small', (value) => commitTextChange(fEmbolden, {
+      embolden: { value, unit: emboldenUnit },
+    }), t('Konturverstärkung pro Kante, 0 = aus'), undefined, {
+      onInvalid: () => showTextError(fEmbolden, t('Gib für die Konturverstärkung eine gültige Zahl ab 0 ein.')),
+    });
+    bEmboldenUnit.onclick = () => {
+      const unit = emboldenUnit === 'percent' ? 'mm' : 'percent';
+      // The switch preserves geometry per object: convert each text with its own size.
+      commitTextChange(bEmboldenUnit, (shape) => ({ embolden: convertEmboldenUnit(shape.embolden, shape.size, unit) }));
+    };
+    const dismissTextError = () => { if (invalidControl) clearTextError(); };
+    fSize.addEventListener('input', dismissTextError);
+    fEmbolden.addEventListener('input', dismissTextError);
     const bShrink = h('button', { class: 'toggle', title: t('Text in Rahmen einpassen: zu breiten Text gleichmäßig verkleinern statt stauchen') }, t('Verkleinern|Text einpassen'));
     bShrink.addEventListener('click', () => ed.updateTexts({ fit: bShrink.classList.contains('on') ? undefined : 'shrink' }));
     const bWrap = h('button', { class: 'toggle', title: t('Textrahmen: Zeilen an der Max. Breite umbrechen, die Höhe wächst mit (Rahmen auch mit dem Textwerkzeug aufziehen)'), onclick: () => ed.toggleTextWrap() }, t('Umbrechen|Textrahmen'));
@@ -623,10 +690,17 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
       h('span', { icon: 'text', class: 'icon-inline', style: 'color: var(--muted)', title: t('Textleiste') }),
       h('label', {}, t('Schrift'), fontPicker.el), fbWarn, h('label', {}, t('Höhe'), fSize), bBold, bItal, bUp, bRtl, ...alignBtns, sep(),
       h('label', {}, t('Abst. H'), fHs), h('label', {}, 'V', fVs), sep(),
-      h('label', {}, t('Max. Breite'), fMaxW), h('label', {}, t('Max. Höhe'), fMaxH), bShrink, bWrap, sep(),
-      bWeld, bOnPath, pathProps, bVar, vtProps);
+      h('label', {}, t('Max. Breite'), fMaxW), h('label', {}, t('Max. Höhe'), fMaxH),
+      h('label', {}, t('Konturverstärkung'), fEmbolden), bEmboldenUnit, bShrink, bWrap, sep(),
+      bWeld, bOnPath, pathProps, bVar, vtProps, textError);
+    let textSelection = '';
     return { el, dispose() { pickers.delete(fontPicker); fontPicker.close(); }, update() {
       const ts = ed.selTexts(), tx = ts.length ? ts[0].shape as TextShape : ed.textDefaults;
+      const selection = ts.map((o) => o.id).join(',');
+      if (selection !== textSelection) {
+        dismissTextError();
+        textSelection = selection;
+      }
       el.classList.toggle('group-disabled', !ts.length && ed.tool !== 'text');
       if (!available()) fontPicker.close();
       // Ersatzschrift-Hinweis (#233): nur bei Auswahl; null = Schrift lädt noch (refresh kommt via onFontLoaded → emit('sel'))
@@ -645,6 +719,11 @@ export function createEditorToolbarControls(ed: Editor, refresh: () => void): {
       if (tvt) setVal(fVtOff, String(tvt.offset));
       bindField(fMaxW, 'maxW', fmtLen(ts.length ? (ts[0].shape as TextShape).maxW ?? 0 : 0), (o) => o.shape.kind === 'text');
       bindField(fMaxH, 'maxH', fmtLen(ts.length ? (ts[0].shape as TextShape).maxH ?? 0 : 0), (o) => o.shape.kind === 'text');
+      emboldenUnit = tx.embolden?.unit ?? 'percent';
+      setVal(fEmbolden, String(tx.embolden?.value ?? 0));
+      const unitLabel = emboldenUnit === 'mm' ? 'mm' : '%';
+      bEmboldenUnit.textContent = unitLabel;
+      bEmboldenUnit.setAttribute('aria-label', `${unitLabel}: ${bEmboldenUnit.title}`);
       bShrink.classList.toggle('on', ts.length > 0 && (ts[0].shape as TextShape).fit === 'shrink');
       bWrap.classList.toggle('on', ts.length > 0 && (ts[0].shape as TextShape).fit === 'wrap');
       bOnPath.hidden = !ed.canApplyPathToText();

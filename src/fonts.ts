@@ -3,8 +3,11 @@
 import opentype from 'opentype.js';
 import { Mat, Node, SubPath, TextShape } from './model';
 import { pathGlyphMatrices, PlacedGlyph, placeOnPath } from './textpath';
-import { weldGlyphs } from './clip';
+import { flattenSub, pathsToSubs, SCALE, weldGlyphs } from './clip';
+import { IDENT } from './mat';
+import ClipperLib, { EndType, JoinType } from 'clipper-lib';
 import { shownText } from './vartext';
+import { t } from './i18n';
 import roboto400 from '@fontsource/roboto/files/roboto-latin-400-normal.woff?inline';
 import roboto700 from '@fontsource/roboto/files/roboto-latin-700-normal.woff?inline';
 import roboto400i from '@fontsource/roboto/files/roboto-latin-400-italic.woff?inline';
@@ -30,6 +33,11 @@ export function loadedFont(family: string, bold: boolean, italic: boolean): Load
   const f = ready.get(fontKey(family, bold, italic));
   if (!f) void loadFont(family, bold, italic);
   return f ?? null;
+}
+
+/** Bereits geladene Schrift ohne das Laden anzustoßen; für Validierungen ohne Netz-Nebenwirkung. */
+export function readyFont(family: string, bold: boolean, italic: boolean): LoadedFont | null {
+  return ready.get(fontKey(family, bold, italic)) ?? null;
 }
 
 function dataUrlToBuffer(url: string): ArrayBuffer {
@@ -243,6 +251,67 @@ export function isFallbackFont(family: string, bold = false, italic = false): bo
 /** Desktop-App? Nur dort gibt es den Font-Manager mit eigenem Schriftordner. */
 export const hasFontManager = isTauri;
 
+// Clipper's JS port accepts coordinates up to 2^52 − 1. Reserve room for the original glyph placement.
+const EMBOLDEN_COORD_LIMIT = 2 ** 52 - 1;
+const emboldenRangeError = () => new Error(t('Die Konturverstärkung ist zu groß. Gib einen kleineren Wert ein.'));
+// Source contour collapsed below the geometry grid while the requested offset is representable:
+// report instead of silently returning the unchanged thin contours.
+const tinyGlyphError = () => new Error(t('Der Text ist für die Konturverstärkung zu klein. Vergrößere die Schrift oder wähle einen kleineren Wert.'));
+
+/** Konturverstärkung zwischen % und mm umrechnen: mit der eigenen Schriftgröße, geometrie-erhaltend. */
+export function convertEmboldenUnit(e: TextShape['embolden'], size: number, unit: 'percent' | 'mm'): NonNullable<TextShape['embolden']> {
+  const value = e?.value ?? 0;
+  const s = size > 0 ? size : 0;
+  const next = unit === 'mm' ? (value / 100) * s : s > 0 ? (value / s) * 100 : 0;
+  return { value: Math.round(next * 1e6) / 1e6, unit };
+}
+
+/** Konturverstärkung in µm pro Kante: Außenränder wachsen und Löcher schrumpfen. */
+export function emboldenOffset(e: TextShape['embolden'], size: number): number {
+  if (!e) return 0;
+  const { value, unit } = e;
+  if (unit !== 'percent' && unit !== 'mm') throw new Error(t('Wähle % oder mm für die Konturverstärkung.'));
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0)
+    throw new Error(t('Gib für die Konturverstärkung eine gültige Zahl ab 0 ein.'));
+  const offset = Math.round((unit === 'percent' ? (value / 100) * size : value) * SCALE);
+  if (!Number.isSafeInteger(offset) || offset > Math.floor(EMBOLDEN_COORD_LIMIT / 2)) throw emboldenRangeError();
+  return offset;
+}
+
+/**
+ * Konturen eines Glyphs versetzen: `offset` µm pro Kante (Außenrand davon weiter, Loch davon enger).
+ * Zuerst werden die geschlossenen Konturen mit pftEvenOdd gemischt, um die Orientierung zu normieren
+ * (Außenrand = positive, Loch = negative). Dann wird per ClipperOffset (round Join) versetzt.
+ * Kollabierende Konturen entfallen. Geometrisch identisch für Anzeige, Vorschau, Umrisse und PDF-Glyphs.
+ */
+function offsetContours(subs: SubPath[], offset: number): SubPath[] {
+  const { Clipper, ClipperOffset, ClipType, PolyType, PolyFillType } = ClipperLib;
+  const paths = subs.filter((sp) => sp.closed).map((sp) => flattenSub(sp, IDENT)).filter((path) => path.length >= 3);
+  if (!paths.length) {
+    if (offset > 0 && subs.some((sp) => sp.closed)) throw tinyGlyphError();
+    return subs;
+  }
+  for (const path of paths) for (const { X, Y } of path) {
+    if (Math.max(Math.abs(X), Math.abs(Y)) + offset > EMBOLDEN_COORD_LIMIT) throw emboldenRangeError();
+  }
+  const c = new Clipper();
+  c.AddPaths(paths, PolyType.ptSubject, true);
+  const area: ClipperLib.Paths = [];
+  c.Execute(ClipType.ctUnion, area, PolyFillType.pftEvenOdd, PolyFillType.pftEvenOdd);
+  if (!area.length) {
+    if (offset > 0) throw tinyGlyphError();
+    return subs;
+  }
+  // Für sehr große Versätze die Anzahl der Bogenstücke begrenzen, ohne den Abstand zu kappen.
+  const co = new ClipperOffset(2, Math.max(0.25, offset * (1 - Math.cos(Math.PI / 2048))));
+  co.AddPaths(area, JoinType.jtRound, EndType.etClosedPolygon);
+  const out: ClipperLib.Paths = [];
+  co.Execute(out, offset);
+  const res = out.filter((p) => p.length >= 3);
+  if (!res.length) throw tinyGlyphError();
+  return pathsToSubs(res);
+}
+
 /**
  * Text in Unterpfade umwandeln (lokale Koordinaten des Textobjekts, mm).
  * Gleiche Anordnung wie die Anzeige: Grundlinie der ersten Zeile bei y = 0, Zeilenhöhe 1,2 × Größe + Zeilenabstand.
@@ -251,21 +320,25 @@ export function textToSubs(t: TextShape, font: opentype.Font): SubPath[] {
   return textGlyphSubs(t, font).flat();
 }
 
-/** Wie textToSubs, aber je Glyphe eine eigene Liste (bei geschweißtem Text eine einzige). */
+/** Wie textToSubs, aber je Glyphe eine Liste, außer wenn die Konturen vereinigt werden. */
 export function textGlyphSubs(t: TextShape, font: opentype.Font): SubPath[][] {
+  // Prozentwerte beziehen sich auf die eingegebene Schriftgröße vor dem Einpassen.
+  const offset = emboldenOffset(t.embolden, t.size);
   t = fitText(t, font);
   const scale = t.size / font.unitsPerEm;
   const glyphs: PlacedGlyph[] = [];
   for (const ln of textLines(t, font))
     ln.glyphs.forEach((g, i) => {
-      const subs = commandsToSubs(g.getPath(ln.xs[i], ln.y, t.size).commands);
+      let subs = commandsToSubs(g.getPath(ln.xs[i], ln.y, t.size).commands);
       // Gestauchte Zeile (Höchstbreite): Glyphe um ihren Anfang waagerecht zusammenschieben
       if (ln.sx !== 1) for (const sp of subs) for (const n of sp.nodes) squeezeNode(n, ln.xs[i], ln.sx);
+      if (offset) subs = offsetContours(subs, offset);
       if (subs.length) glyphs.push({ subs, cx: ln.xs[i] + ((g.advanceWidth ?? 0) * scale * ln.sx) / 2, y: ln.y });
     });
   // Text auf Pfad: jede Glyphe für sich auf die Kurve setzen
   const placed = t.path && t.path.sub.nodes.length > 1 ? placeOnPath(glyphs, t.path, t.align) : glyphs.map((g) => g.subs);
-  return t.weld ? [weldGlyphs(placed)] : placed;
+  // Unite overlapping expanded glyphs so even-odd filling does not punch holes at intersections.
+  return t.weld || (offset && placed.length > 1) ? [weldGlyphs(placed)] : placed;
 }
 
 /** A run of glyphs for real text: m maps run space (em units, y up, baseline at 0) to local text mm */
@@ -276,10 +349,11 @@ export interface GlyphRun {
 
 /**
  * Glyph placement for real text in PDF exports, exactly where textGlyphSubs puts the outlines: one run per line,
- * or one run per glyph for text on a path. null for welded text (no longer glyphs, only a merged outline).
+ * or one run per glyph for text on a path. null for welded text (no longer glyphs, only a merged outline) and for
+ * emboldened text (the offset contour is applied before export, real-text runs would render the thin font glyph).
  */
 export function textGlyphRuns(t: TextShape, font: opentype.Font): GlyphRun[] | null {
-  if (t.weld) return null;
+  if (t.weld || emboldenOffset(t.embolden, t.size)) return null;
   t = fitText(t, font);
   const size = t.size;
   const scale = size / font.unitsPerEm;

@@ -15,6 +15,7 @@ The **text toolbar** below the numeric edits toolbar holds all text options: fon
 | Option | What it does |
 |---|---|
 | **Weld** | Merges overlapping letters into one outline, for script fonts or tight letter spacing. |
+| **Bold offset** | Thickens the outlines of the selected text while keeping it editable. Enter the offset per edge in millimetres or as a percentage of the font size. It works with the Bold font style; set it to `0` to turn it off. Switching the unit converts each selected text with its own font size, so the geometry stays the same. |
 | **Wrap** / **Max width** | Breaks lines at word boundaries at the box width; the box grows downward. Dragging the side handles reflows the text. |
 | **Max. height** | Scales a block that gets too tall down evenly. |
 | **Shrink** | Scales a text that is too wide down instead of condensing it. |

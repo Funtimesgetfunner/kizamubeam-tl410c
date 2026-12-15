@@ -6434,5 +6434,13 @@
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Para más precisión, usa un patrón de medida grabado sobre un recorrido largo: Láser → Pruebas y calibración → Calibrar ejes …",
   "Achsen kalibrieren …": "Calibrar ejes …",
   "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar ejes: grabar un patrón de medida, medirlo y comprobar pasos por mm y escuadra",
-  "Beenden": "Salir"
+  "Beenden": "Salir",
+  "Konturverstärkung": "Engrosar contorno",
+  "Die Konturverstärkung ist zu groß. Gib einen kleineren Wert ein.": "El engrosamiento del contorno es demasiado grande. Introduce un valor menor.",
+  "Der Text ist für die Konturverstärkung zu klein. Vergrößere die Schrift oder wähle einen kleineren Wert.": "El texto es demasiado pequeño para el engrosamiento del contorno. Aumenta el tamaño de la fuente o elige un valor menor.",
+  "Text mit Konturverstärkung wurde als Umriss exportiert.": "El texto con contorno engrosado se exportó como trazados.",
+  "Einheit wechseln: % der Schriftgröße oder mm": "Cambiar unidad: % del tamaño de fuente o mm",
+  "Konturverstärkung pro Kante, 0 = aus": "Engrosamiento por borde, 0 = desactivado",
+  "Wähle % oder mm für die Konturverstärkung.": "Elige % o mm para engrosar el contorno.",
+  "Gib für die Konturverstärkung eine gültige Zahl ab 0 ein.": "Introduce un número válido igual o superior a 0 para engrosar el contorno."
 }

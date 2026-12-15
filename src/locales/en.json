@@ -6434,5 +6434,13 @@
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "For more accuracy, use a lasered measuring pattern over a long distance: Laser → Tests and Calibration → Calibrate axes …",
   "Achsen kalibrieren …": "Calibrate axes …",
   "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrate axes: laser a measuring pattern, measure it and check steps per mm and squareness",
-  "Beenden": "Exit"
+  "Beenden": "Exit",
+  "Konturverstärkung": "Bold offset",
+  "Die Konturverstärkung ist zu groß. Gib einen kleineren Wert ein.": "The bold offset is too large. Enter a smaller value.",
+  "Der Text ist für die Konturverstärkung zu klein. Vergrößere die Schrift oder wähle einen kleineren Wert.": "The text is too small for the bold offset. Increase the font size or choose a smaller value.",
+  "Text mit Konturverstärkung wurde als Umriss exportiert.": "Text with a bold offset was exported as outlines.",
+  "Einheit wechseln: % der Schriftgröße oder mm": "Switch units: % of font size or mm",
+  "Konturverstärkung pro Kante, 0 = aus": "Bold offset per edge, 0 = off",
+  "Wähle % oder mm für die Konturverstärkung.": "Choose % or mm for the bold offset.",
+  "Gib für die Konturverstärkung eine gültige Zahl ab 0 ein.": "Enter a valid number of 0 or greater for the bold offset."
 }

@@ -97,7 +97,11 @@ export class EditorNest {
       let subs = s.kind === 'text' ? textOutline(s)?.subs : s.kind === 'image' ? null : shapeSubs(s);
       if (s.kind === 'text' && !subs) {
         const b = textLayout(s).box;
-        subs = [{ closed: true, nodes: [{ x: b.x, y: b.y }, { x: b.x + b.w, y: b.y }, { x: b.x + b.w, y: b.y + b.h }, { x: b.x, y: b.y + b.h }] }];
+        // Outline pending (font still loading) or invalid: never nest the silent thin box for an
+        // active offset, but reserve the offset room so parts cannot overlap once the font arrives.
+        const e = s.embolden;
+        const extra = e?.value ? (e.unit === 'mm' ? e.value : (e.value / 100) * s.size) : 0;
+        subs = [{ closed: true, nodes: [{ x: b.x - extra, y: b.y - extra }, { x: b.x + b.w + extra, y: b.y - extra }, { x: b.x + b.w + extra, y: b.y + b.h + extra }, { x: b.x - extra, y: b.y + b.h + extra }] }];
       }
       if (s.kind === 'image') subs = [{ closed: true, nodes: [{ x: 0, y: 0 }, { x: s.w, y: 0 }, { x: s.w, y: s.h }, { x: 0, y: s.h }] }];
       const closed: Paths = [],

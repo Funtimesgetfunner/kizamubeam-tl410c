@@ -337,13 +337,26 @@ onFontLoaded(() => {
 });
 
 /** Konturen des Texts in lokalen mm, sobald die Schrift geladen ist; vorher null */
+const outlineErrors = new WeakMap<TextShape, string>();
+/** Geometry error of the last textOutline call: active offset without a valid contour. */
+export function textOutlineError(t: TextShape): string | null {
+  return outlineErrors.get(t) ?? null;
+}
 export function textOutline(t: TextShape): { subs: SubPath[]; path: Path2D } | null {
   const shown = shownText(t);
   let o = outlineCache.get(t);
   if (o && o.shown === shown) return o;
   const f = loadedFont(t.font, t.bold, t.italic);
   if (!f) return null;
-  const subs = textToSubs(t, f.font);
+  let subs: SubPath[];
+  try {
+    subs = textToSubs(t, f.font);
+  } catch (error) {
+    // Invalid edits have no valid contour; render/check expose the error instead of crashing.
+    outlineErrors.set(t, error instanceof Error ? error.message : String(error));
+    return null;
+  }
+  outlineErrors.delete(t);
   o = { subs, path: subsToPath2D(subs), shown };
   outlineCache.set(t, o);
   return o;
@@ -411,6 +424,7 @@ function subsBox(subs: SubPath[]): Box | null {
 export function invalidateText(t: TextShape) {
   layoutCache.delete(t);
   outlineCache.delete(t);
+  outlineErrors.delete(t);
 }
 
 /** Text zeichnen. ctx muss bereits die Ansichtstransformation tragen. */
@@ -459,6 +473,16 @@ export function drawText(ctx: CanvasRenderingContext2D, t: TextShape, m: Mat, mo
   ctx.direction = 'ltr';
   ctx.textAlign = 'start';
   ctx.restore();
+  if (t.embolden?.value) {
+    // Active offset without a valid contour (font still loading or geometry invalid):
+    // no silent thin fallback, but an explicit pending/error frame around the text box.
+    ctx.save();
+    ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
+    ctx.setLineDash([1.5, 1]);
+    ctx.lineWidth = px / Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]) || 1);
+    ctx.strokeRect(lay.box.x, lay.box.y, lay.box.w, lay.box.h);
+    ctx.restore();
+  }
 }
 
 // ---------- Begrenzung ----------
@@ -477,12 +501,17 @@ function addPts(b: { x0: number; y0: number; x1: number; y1: number }, m: Mat, p
   }
 }
 
+function textBox(s: TextShape): Box {
+  const outline = s.embolden?.value ? textOutline(s) : null;
+  return (outline && subsBox(outline.subs)) || textLayout(s).box;
+}
+
 function objExtents(o: Obj, parent: Mat, b: { x0: number; y0: number; x1: number; y1: number }) {
   const m = mul(parent, o.m);
   const s = o.shape;
   if (s.kind === 'group') s.children.forEach((c) => objExtents(c, m, b));
   else if (s.kind === 'text') {
-    const bx = textLayout(s).box;
+    const bx = textBox(s);
     addPts(b, m, [
       { x: bx.x, y: bx.y },
       { x: bx.x + bx.w, y: bx.y },
@@ -576,7 +605,7 @@ export function hitLeaf(o: Obj, m: Mat, p: Pt, tol: number, inside: boolean): bo
       return ctx.isPointInPath(wp, p.x, p.y, 'nonzero') || ctx.isPointInStroke(wp, p.x, p.y);
     }
     const q = apply(inv(m), p.x, p.y);
-    const b = textLayout(s).box;
+    const b = textBox(s);
     const t = tol / Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]) || 1);
     return q.x >= b.x - t && q.x <= b.x + b.w + t && q.y >= b.y - t && q.y <= b.y + b.h + t;
   }

@@ -129,6 +129,18 @@ export function evalExpr(src: string, bareMm = 1): number | null {
   }
 }
 
+/**
+ * Commits of focused inputs, pending until Enter, arrows, blur — or a selection change.
+ * A pending edit belongs to the selection that was active while typing, so selection
+ * changes flush it first instead of applying the previous input to the newly selected
+ * objects. Blur alone is not enough: it is not dispatched everywhere .blur() runs.
+ */
+const pendingCommits = new Set<() => void>();
+/** Commit pending toolbar edits to the current selection before it changes. */
+export function commitPendingInput(): void {
+  for (const commit of [...pendingCommits]) commit();
+}
+
 export const f2 = (v: number) => (Math.round(v * 1000) / 1000).toFixed(Math.abs(v) >= 1000 ? 1 : 2);
 
 /**
@@ -137,7 +149,7 @@ export const f2 = (v: number) => (Math.round(v * 1000) / 1000).toFixed(Math.abs(
  * opts.length: the field holds a length. Numbers without unit count in the display unit (mm or inch),
  * onCommit always gets mm, "mm" in the title follows the display unit; fill it with fmtLen().
  */
-export function numInput(cls: string, onCommit: (v: number) => void, title?: string, onFormula?: (src: string) => boolean, opts: { length?: boolean; speed?: boolean } = {}) {
+export function numInput<T>(cls: string, onCommit: (v: number) => T, title?: string, onFormula?: (src: string) => boolean, opts: { length?: boolean; speed?: boolean; onInvalid?: () => void } = {}) {
   const el = h('input', { type: 'text', class: cls, title: opts.length && title ? withUnit(title) : title }) as HTMLInputElement;
   if (opts.length) {
     el.dataset.len = '1';
@@ -149,24 +161,34 @@ export function numInput(cls: string, onCommit: (v: number) => void, title?: str
     return opts.length ? evalExpr(src, unitMm()) : opts.speed ? speedFromDisplay(v) : v;
   };
   let before = '';
+  const commit = (): boolean => {
+    pendingCommits.delete(commit);
+    if (!el.isConnected || el.value === before) return true;
+    const v = parse(el.value);
+    if (v === null && onFormula?.(el.value.trim())) { before = el.value; return true; }
+    else if (v === null) {
+      el.value = before;
+      opts.onInvalid?.();
+      return false;
+    }
+    else {
+      const previous = before;
+      before = el.value;
+      if (onCommit(v) === false) { el.value = before = previous; return false; }
+      return true;
+    }
+  };
   el.addEventListener('focus', () => {
     before = el.value;
     el.select();
   });
-  const commit = () => {
-    if (el.value === before) return;
-    const v = parse(el.value);
-    if (v === null && onFormula?.(el.value.trim())) before = el.value;
-    else if (v === null) el.value = before;
-    else {
-      before = el.value;
-      onCommit(v);
-    }
-  };
+  // User edits register a pending commit; selection changes flush it first so the edit
+  // lands on the selection that was active while typing.
+  el.addEventListener('input', () => pendingCommits.add(commit));
   el.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
-      commit();
-      el.blur();
+      // Invalid input keeps the focus so the announced field error can be fixed in place.
+      if (commit()) el.blur();
     } else if (e.key === 'Escape') {
       el.value = before;
       el.blur();

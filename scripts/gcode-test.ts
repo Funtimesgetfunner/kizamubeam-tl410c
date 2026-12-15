@@ -1,6 +1,7 @@
 // Tests der Maschinenausgabe: Start-/End-Skripte, „Start Here“, Vorschau gegen Job. Aufruf: npm run test:gcode
 import './core-fixtures-env';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { buildJob, burns, dwellLines, effOrderOf, flattenSub, isManualOrder, leadMarks, checkBed, DEFAULT_ROTARY, Device, estimate, fireLines, frameGCode, gcodeFooter, gcodeInserts, jogLines, jogToLines, META_PREFIX, moveLines as rapidTo, MOVE_CUT, MOVE_ENGRAVE, MOVE_TRAVEL, Moves, newDevice, OrderOpts, prepareGCode, Rotary, rotaryMoves, rotaryTestLines, sameMoves, sharpestCorner, startHere, writeGCode, zJogLines, addTabs, perforate, cutPath, firstLaserMove, moveStartPoint, Poly } from '../src/gcode';
 import { emptyStatus, parseStatus, WorkOffset } from '../src/machine';
 import { cancelStartPoints, scheduleStartPoints, setStartPointJobFactory } from '../src/startPoints';
@@ -8,6 +9,7 @@ import { makeJob } from '../src/laser';
 import type { Editor } from '../src/editor';
 import { defaultImageLayer, defaultLayer, imageOutput, defaultSubLayer, Layer, loadDoc, normalizeLayer, Obj, defaultTabs, defaultLead } from '../src/model';
 import { dedupPolys } from '../src/dedup';
+import { withFonts } from '../src/fonts';
 
 let failed = 0;
 // Overlay-Planung braucht den registrierten Ablauf (Produktion: buildLaser in laser.ts).
@@ -2327,6 +2329,58 @@ await test('Flutfüllung füllt Form für Form und bündelt ohne Bidirektional d
   for (let i = 1; i < uni.n; i++) {
     if (uni.s[i] > 0 && uni.cls[i] === MOVE_ENGRAVE) assert.ok(uni.x[i] >= uni.x[i - 1] - 1e-9, 'eine Richtung');
   }
+});
+
+await test('Linienmodus: Text mit Konturverstärkung ergibt zwei geschlossene Konturen je Durchgang', async () => {
+  const c = Math.SQRT1_2;
+  const obj = {
+    id: 1, m: [c, c, -c, c, 30, 30], layer: 1,
+    shape: {
+      kind: 'text', text: 'O', font: 'Roboto', size: 10, align: 'left', hSpace: 0, vSpace: 0, bold: false, italic: false,
+      embolden: { value: 0.2, unit: 'mm' },
+    },
+  } satisfies Obj;
+  const inp = {
+    doc: loadDoc({ bed: { w: 100, h: 100 }, objs: [obj], layers: {} }),
+    layer: (i: number) => ({ ...defaultLayer(i), passes: 2, mode: 'line' as const }),
+    imgLayer: () => defaultImageLayer(),
+    device: { ...newDevice({ fw: 'fluidnc' }), startFrom: 'absolute' as const, returnHome: false },
+  };
+  const buf = Uint8Array.from(readFileSync('node_modules/@fontsource/roboto/files/roboto-latin-400-normal.woff')).buffer;
+  const path2D = globalThis.Path2D;
+  globalThis.Path2D ??= class {
+    moveTo() {}
+    lineTo() {}
+    bezierCurveTo() {}
+    closePath() {}
+  } as typeof Path2D;
+  const [job, preview, baseline] = await withFonts([{ family: 'Roboto', bold: false, italic: false, buf }], async () => {
+    const plain = { ...obj, shape: { ...obj.shape, embolden: { value: 0, unit: 'mm' } } };
+    const doc = loadDoc({ bed: inp.doc.bed, objs: [plain], layers: {} });
+    const createElement = document.createElement;
+    document.createElement = (() => ({ getContext: () => ({ measureText: () => ({ width: 60 }) }) })) as unknown as typeof createElement;
+    try {
+      return [await buildJob(inp), await buildJob({ ...inp, forPreview: true }), await buildJob({ ...inp, doc })];
+    } finally {
+      document.createElement = createElement;
+    }
+  }).finally(() => { globalThis.Path2D = path2D; });
+  const { moves } = job;
+  assert.ok(sameMoves(preview.moves, moves, job.offset));
+  assert.ok(job.bounds && baseline.bounds);
+  const widthGrowth = (job.bounds.x1 - job.bounds.x0) - (baseline.bounds.x1 - baseline.bounds.x0);
+  const heightGrowth = (job.bounds.y1 - job.bounds.y0) - (baseline.bounds.y1 - baseline.bounds.y0);
+  assert.ok(Math.abs(widthGrowth - 0.4) < 0.04, `Breitenzuwachs: ${widthGrowth} mm; Höhenzuwachs: ${heightGrowth} mm`);
+  assert.ok(Math.abs(heightGrowth - 0.4) < 0.04, `Höhenzuwachs: ${heightGrowth} mm`);
+  let contours = 0;
+  for (let i = 1; i < moves.n; i++) {
+    if (moves.cls[i] !== MOVE_CUT || moves.cls[i - 1] === MOVE_CUT) continue;
+    const start = i - 1;
+    while (i + 1 < moves.n && moves.cls[i + 1] === MOVE_CUT) i++;
+    assert.ok(Math.hypot(moves.x[i] - moves.x[start], moves.y[i] - moves.y[start]) < 0.001);
+    contours++;
+  }
+  assert.equal(contours, 4);
 });
 
 await test('Migration: alte Dateien bekommen Füllmodus-Standardwerte', () => {

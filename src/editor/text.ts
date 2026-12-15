@@ -5,6 +5,7 @@ import { barcodeData, barcodeExtent, isLinear } from '../barcode';
 import { ArcLength } from '../textpath';
 import { transformSubs } from '../importers';
 import { shapeSubs, textLayout } from '../geom';
+import { emboldenOffset, readyFont, textGlyphSubs } from '../fonts';
 import { t } from '../i18n';
 import type { Editor } from '../editor';
 import { scheduleStartPoints } from '../startPoints';
@@ -182,17 +183,46 @@ export class EditorText {
     this.emit('doc');
     this.emit('sel');
   }
-  updateTexts(this: Editor, patch: Partial<TextShape>) {
-    this.textDefaults ??= { ...DEFAULT_TEXT_DEFAULTS };
-    Object.assign(this.textDefaults, Object.fromEntries(Object.entries(patch).filter(([k]) => k !== 'text' && k !== 'path' && k !== 'vt' && k !== 'maxW' && k !== 'maxH' && k !== 'fit')));
-    this.saveTextDefaults();
-    const ts = this.selTexts();
-    if (!ts.length) return;
-    this.snapshot(t('Text-Eigenschaften'));
-    ts.forEach((o) => {
-      Object.assign(o.shape, patch);
-      this.touch(o.shape);
+  updateTexts(this: Editor, patch: Partial<TextShape> | ((shape: Readonly<TextShape>) => Partial<TextShape>), onError?: (message: string) => void) {
+    const edits = this.selTexts().map((obj) => {
+      const shape = obj.shape as TextShape;
+      return { shape, changes: typeof patch === 'function' ? patch(shape) : patch };
     });
+    try {
+      for (const { shape, changes } of edits) {
+        if ('embolden' in changes || changes.size !== undefined)
+          emboldenOffset('embolden' in changes ? changes.embolden : shape.embolden, changes.size ?? shape.size);
+      }
+      // Full per-object geometry with the proposed values, same outline computation the
+      // renderer uses: e.g. huge letter spacing can push glyphs beyond the Clipper limit.
+      // Nothing is mutated or snapshotted below unless every object validates. Without a
+      // loaded font there is nothing to check against (the renderer shows a loading state).
+      for (const { shape, changes } of edits) {
+        const next = { ...shape, ...changes } as TextShape;
+        if (!next.embolden?.value) continue;
+        const lf = readyFont(next.font, next.bold, next.italic);
+        if (lf) textGlyphSubs(next, lf.font);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (onError) onError(message);
+      else {
+        this.hint = message;
+        this.emit('tool');
+      }
+      return false;
+    }
+    if (typeof patch !== 'function') {
+      this.textDefaults ??= { ...DEFAULT_TEXT_DEFAULTS };
+      Object.assign(this.textDefaults, Object.fromEntries(Object.entries(patch).filter(([k]) => k !== 'text' && k !== 'path' && k !== 'vt' && k !== 'maxW' && k !== 'maxH' && k !== 'fit' && k !== 'embolden')));
+      this.saveTextDefaults();
+    }
+    if (!edits.length) return;
+    this.snapshot(t('Text-Eigenschaften'));
+    for (const { shape, changes } of edits) {
+      Object.assign(shape, changes);
+      this.touch(shape);
+    }
     this.emit('doc');
     this.emit('sel');
   }

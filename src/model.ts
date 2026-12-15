@@ -362,6 +362,11 @@ export interface TextShape {
    * wrap: Textrahmen mit fester Breite maxW; Zeilen brechen an Wortgrenzen um, die Höhe wächst mit.
    */
   fit?: 'shrink' | 'wrap';
+  /**
+   * Konturverstärkung pro Kante, zusätzlich zum Schriftschnitt. Fehlend oder 0 = aus.
+   * `percent`: Anteil an der eingegebenen Schriftgröße; `mm`: Abstand in lokalen Koordinaten.
+   */
+  embolden?: { value: number; unit: 'percent' | 'mm' };
 }
 
 /** Variabler Text an einem Objekt (Text oder Barcode) */

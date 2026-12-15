@@ -15,6 +15,7 @@ La **barra del testo** sotto la barra delle modifiche numeriche contiene tutte l
 | Opzione | Effetto |
 |---|---|
 | **Unisci** | Fonde le lettere sovrapposte in un unico contorno, per font corsivi o spaziatura stretta. |
+| **Ispessisci contorno** | Ispessisce i contorni del testo selezionato, che rimane modificabile. Inserisci il valore per bordo in millimetri o in percentuale della dimensione del carattere. Puoi usarlo anche con il grassetto; imposta `0` per disattivarlo. Il cambio di unità converte ogni testo selezionato con la sua dimensione, così la geometria resta invariata. |
 | **A capo** / **Larghezza massima** | Manda a capo alle parole alla larghezza della casella; la casella cresce verso il basso. Trascinando le maniglie laterali il testo si ridistribuisce. |
 | **Altezza max.** | Riduce in modo uniforme un blocco che diventa troppo alto. |
 | **Riduci** | Rimpicciolisce un testo troppo largo invece di comprimerlo. |

@@ -6434,5 +6434,13 @@
   "Genauer geht es mit einem gelaserten Messmuster über einen langen Weg: Laser → Test und Kalibrieren → Achsen kalibrieren …": "Para mais precisão, use um padrão de medição gravado em um percurso longo: Laser → Testes e calibração → Calibrar eixos …",
   "Achsen kalibrieren …": "Calibrar eixos …",
   "Achsen kalibrieren: Messmuster lasern, nachmessen und Schritte je mm sowie Rechtwinkligkeit prüfen": "Calibrar eixos: gravar um padrão de medição, medi-lo e verificar passos por mm e esquadro",
-  "Beenden": "Sair"
+  "Beenden": "Sair",
+  "Konturverstärkung": "Engrossar contorno",
+  "Die Konturverstärkung ist zu groß. Gib einen kleineren Wert ein.": "O engrossamento do contorno é grande demais. Insira um valor menor.",
+  "Der Text ist für die Konturverstärkung zu klein. Vergrößere die Schrift oder wähle einen kleineren Wert.": "O texto é pequeno demais para o engrossamento do contorno. Aumente o tamanho da fonte ou escolha um valor menor.",
+  "Text mit Konturverstärkung wurde als Umriss exportiert.": "O texto com contorno engrossado foi exportado como traçados.",
+  "Einheit wechseln: % der Schriftgröße oder mm": "Alterar unidade: % do tamanho da fonte ou mm",
+  "Konturverstärkung pro Kante, 0 = aus": "Espessamento por borda, 0 = desativado",
+  "Wähle % oder mm für die Konturverstärkung.": "Escolha % ou mm para engrossar o contorno.",
+  "Gib für die Konturverstärkung eine gültige Zahl ab 0 ein.": "Insira um número válido igual ou maior que 0 para engrossar o contorno."
 }

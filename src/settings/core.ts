@@ -150,12 +150,12 @@ export function registerCoreSettings(ed: Editor, hooks: CoreSettingsHooks) {
       {
         kind: 'text', id: 'appearance.textFont', group: t('Textwerkzeug'), label: t('Standardschrift'), def: 'Arial',
         keywords: t('Schriftart Text Default'),
-        get: () => ed.textDefaults.font, set: (v) => ed.updateTexts({ font: v || 'Arial' }),
+        get: () => ed.textDefaults.font, set: (v) => { ed.updateTexts({ font: v || 'Arial' }); },
       },
       {
         kind: 'number', id: 'appearance.textSize', group: t('Textwerkzeug'), label: t('Standardschriftgröße (mm)'), min: 1, max: 500, def: 10,
         keywords: t('Schriftgröße Text Default'),
-        get: () => ed.textDefaults.size, set: (v) => ed.updateTexts({ size: v }),
+        get: () => ed.textDefaults.size, set: (v) => { ed.updateTexts({ size: v }); },
       },
       {
         kind: 'select', id: 'appearance.toolbarIconSize', label: t('Symbolgröße'), def: 'm',
