@@ -238,9 +238,10 @@ export function parsePathData(d: string): SubPath[] {
   const isCmd = (t: string) => /^[a-z]$/i.test(t);
   const num = () => parseFloat(toks[i++]);
   const flag = () => {
-    // Bogen-Flags dürfen ohne Trenner stehen („a1 1 0 01 10 10“)
+    // Bogen-Flags sind genau ein Zeichen (0 oder 1) und dürfen ohne Trenner direkt vor der nächsten Zahl stehen:
+    // „a1 1 0 01 10 10“, aber auch mit Dezimalpunkt („0 012.26 7.7“ = Flags 0, 1, dann x = 2.26; „0 00.64-2.9“)
     const t = toks[i];
-    if (t.length > 1 && (t[0] === '0' || t[0] === '1') && !t.includes('.')) {
+    if (t.length > 1 && (t[0] === '0' || t[0] === '1')) {
       toks[i] = t.slice(1);
       return t[0] === '1';
     }

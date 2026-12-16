@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { zlibSync } from 'fflate';
 const { buildDxf, buildPdf } = await import('../src/vecexport');
 const { importPdf, importPdfPages, encodePng, pageMatrix } = await import('../src/pdfimport');
-const { importDxf, importSvg } = await import('../src/importers');
+const { importDxf, importSvg, parsePathData } = await import('../src/importers');
 type SubPath = import('../src/model').SubPath;
 type ExportItem = import('../src/vecexport').ExportItem;
 type ImportedPath = import('../src/importers').ImportedPath;
@@ -938,6 +938,47 @@ await test('SVG: Auto-DPI erkennt Adobe-Illustrator-Kommentar trotz Bereinigung'
 
   if (prevDomParser === undefined) delete (globalThis as Record<string, unknown>).DOMParser;
   else (globalThis as Record<string, unknown>).DOMParser = prevDomParser;
+}
+
+// SVG-Pfaddaten: Bogen-Flags ohne Trenner, auch direkt vor einer Dezimalzahl (minimierte Icons, z. B. „a6 6 0 012.26 7.7“)
+{
+  const nodes = (d: string) => parsePathData(d).map((sp) => sp.nodes.map((n) => [n.x, n.y, n.cin?.x, n.cin?.y, n.cout?.x, n.cout?.y].map((v) => (v === undefined ? null : Math.round(v * 1e6) / 1e6))));
+  const same = (packed: string, spaced: string, what: string) => {
+    const a = nodes(packed);
+    assert.deepEqual(a, nodes(spaced), what);
+    assert.ok(a.flat(2).every((v) => v === null || Number.isFinite(v)), `${what}: keine NaN`);
+  };
+
+  await test('SVG-Pfad: Flags und Dezimalzahl ohne Trenner („0 012.5 0“)', () => {
+    same('M0 0a2 2 0 012.5 0', 'M0 0a2 2 0 0 1 2.5 0', 'large=0, sweep=1, x=2.5');
+    same('M1 1a2 2 0 112.5 0', 'M1 1a2 2 0 1 1 2.5 0', 'large=1, sweep=1');
+  });
+
+  await test('SVG-Pfad: Flags ohne Trenner vor führendem Punkt und Minus', () => {
+    same('M0 0a2 2 0 00.5-1', 'M0 0a2 2 0 0 0 .5 -1', 'Flags 0,0 dann x=.5 y=-1');
+    same('M0 0a2 2 0 01-1.5-1', 'M0 0a2 2 0 0 1 -1.5 -1', 'Minus nach den Flags');
+    same('M0 0a2 2 0 11.5.5', 'M0 0a2 2 0 1 1 .5 .5', 'zwei Punktzahlen');
+  });
+
+  await test('SVG-Pfad: mehrere Bögen hintereinander, getrennte Flags bleiben unverändert', () => {
+    same('M0 0a3 3 0 012.5 1a3 3 0 00.5-2a3 3 0 1 0 1 1', 'M0 0a3 3 0 0 1 2.5 1a3 3 0 0 0 .5 -2a3 3 0 1 0 1 1', 'Kette aus Bögen');
+    same('M0 0A2 2 0 0 1 2.5 0', 'M0 0A2 2 0 0 1 2.5 0', 'getrennte Flags');
+    // Absolut, Folge-Bogen ohne wiederholtes Kommando
+    same('M0 0A3 3 0 012.5 1 3 3 0 00.5 -2', 'M0 0A3 3 0 0 1 2.5 1 3 3 0 0 0 .5 -2', 'Wiederholte Parameter');
+  });
+
+  await test('SVG-Pfad: minimiertes Icon (mehrere Teilpfade, Bögen mit Dezimal-Flags) wird vollständig gelesen', () => {
+    const d = 'M6.9 17.3a6 6 0 01-3.8-1.3c1.2-2.7 3.7-6.4 7-9.9a6.1 6.1 0 012.3 7.7c-1.1-.5-2-1.1-2.9-1.9l1.8 3.4a6.1 6.1 0 01-4.4 1.9M.8 11.2a6.1 6.1 0 016.1-6.1c.9 0 1.8.2 2.5.5M13.2 14.1a6.9 6.9 0 00.6-2.9';
+    const subs = parsePathData(d);
+    assert.equal(subs.length, 3, 'drei Teilpfade');
+    const all = subs.flatMap((sp) => sp.nodes);
+    assert.ok(all.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y)), 'keine NaN');
+    // Start (6.9, 17.3) → Bogen endet (3.1, 16.0) → Kurve endet (10.1, 6.1) = Start des Bogens „a6.1 6.1 0 012.3 7.7“, der bei (12.4, 13.8) endet
+    const at = (x: number, y: number) => subs[0].nodes.some((n) => Math.abs(n.x - x) < 1e-6 && Math.abs(n.y - y) < 1e-6);
+    assert.ok(at(3.1, 16), 'Ende des ersten Bogens');
+    assert.ok(at(10.1, 6.1), 'Start des Dezimal-Flag-Bogens');
+    assert.ok(at(12.4, 13.8), 'Ende des Dezimal-Flag-Bogens');
+  });
 }
 
 if (failed) {
