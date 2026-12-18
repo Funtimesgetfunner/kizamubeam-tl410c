@@ -96,6 +96,8 @@ Releases, updates, translations and the code structure are described in the [dev
 
 Questions, ideas or something you made with KizamuBeam? Join us on [Discord](https://discord.gg/SSr8VHh7EJ) or [r/KizamuBeam](https://www.reddit.com/r/KizamuBeam/), and find videos on our [YouTube channel](https://www.youtube.com/@KizamuBeam). Bugs and feature requests are best filed as [GitHub issues](https://github.com/KizamuBeam/kizamubeam/issues).
 
+[![Listed on Remade](https://remade.wiki/badges/listed-on-remade.svg)](https://remade.wiki/projects/kizamubeam/)
+
 ## Contributors
 
 Thanks go to these wonderful people ([emoji key](https://allcontributors.org/docs/en/emoji-key)). Code, translations, testing on real machines, bug reports and ideas all count. See [CONTRIBUTING.md](CONTRIBUTING.md#credits) for how to be added.
@@ -116,6 +118,7 @@ Thanks go to these wonderful people ([emoji key](https://allcontributors.org/doc
 </table>
 
 <!-- markdownlint-restore -->
+
 <!-- prettier-ignore-end -->
 
 <!-- ALL-CONTRIBUTORS-LIST:END -->
