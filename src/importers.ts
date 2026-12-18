@@ -236,11 +236,20 @@ export function parsePathData(d: string): SubPath[] {
   let lastC: Pt | null = null,
     lastQ: Pt | null = null;
   const isCmd = (t: string) => /^[a-z]$/i.test(t);
-  const num = () => parseFloat(toks[i++]);
+  // Malformed data (missing number, a command letter where a number belongs, or a non-finite value
+  // like 1e999) throws; the catch below then stops parsing, as the SVG spec does on path errors.
+  const num = () => {
+    const t = toks[i];
+    const v = t === undefined || isCmd(t) ? NaN : parseFloat(t);
+    if (!Number.isFinite(v)) throw new Error('invalid path number');
+    i++;
+    return v;
+  };
   const flag = () => {
     // Bogen-Flags sind genau ein Zeichen (0 oder 1) und dürfen ohne Trenner direkt vor der nächsten Zahl stehen:
     // „a1 1 0 01 10 10“, aber auch mit Dezimalpunkt („0 012.26 7.7“ = Flags 0, 1, dann x = 2.26; „0 00.64-2.9“)
     const t = toks[i];
+    if (t === undefined || isCmd(t)) throw new Error('missing arc flag');
     if (t.length > 1 && (t[0] === '0' || t[0] === '1')) {
       toks[i] = t.slice(1);
       return t[0] === '1';
@@ -337,7 +346,9 @@ export function parsePathData(d: string): SubPath[] {
     }
     if (toks[i] === undefined) break;
   }
-  return pb.subs.filter((sp) => sp.nodes.length > 1 || sp.closed);
+  const finite = (p?: Pt) => !p || (Number.isFinite(p.x) && Number.isFinite(p.y));
+  // Huge but finite inputs can still overflow in the arc math, so check every coordinate as well
+  return pb.subs.filter((sp) => (sp.nodes.length > 1 || sp.closed) && sp.nodes.every((n) => finite(n) && finite(n.cin) && finite(n.cout)));
 }
 
 /** Bogen nach SVG-Endpunktparametern (Implementierungshinweise der SVG-Spezifikation, Anhang F.6) */

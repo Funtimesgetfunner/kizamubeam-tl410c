@@ -979,6 +979,34 @@ await test('SVG: Auto-DPI erkennt Adobe-Illustrator-Kommentar trotz Bereinigung'
     assert.ok(at(10.1, 6.1), 'Start des Dezimal-Flag-Bogens');
     assert.ok(at(12.4, 13.8), 'Ende des Dezimal-Flag-Bogens');
   });
+
+  // Issue #626: malformed path data must never produce NaN/Infinity coordinates
+  const allFinite = (d: string) => parsePathData(d).every((sp) => sp.nodes.every((n) => [n.x, n.y, n.cin?.x, n.cin?.y, n.cout?.x, n.cout?.y].every((v) => v === undefined || Number.isFinite(v))));
+
+  await test('SVG path: arc without end point is dropped, no NaN', () => {
+    assert.deepEqual(parsePathData('M0 0 A 5 5 0 0 1'), [], 'lone move-to is not a sub-path');
+    assert.deepEqual(parsePathData('M0 0 A 5 5 0'), [], 'missing flags');
+    assert.ok(allFinite('M0 0 A 5 5 0 0 1 3'));
+  });
+
+  await test('SVG path: parsing stops at the first malformed segment, earlier segments stay', () => {
+    assert.deepEqual(nodes('M0 0 L10 0 L10 10 A 5 5 0 0 1'), nodes('M0 0 L10 0 L10 10'), 'broken arc at the end');
+    assert.deepEqual(nodes('M0 0 L10 0 L5 Z'), nodes('M0 0 L10 0'), 'command letter where a number belongs');
+    assert.deepEqual(nodes('M0 0 C1 1 2 2'), [], 'curve with too few numbers');
+    assert.deepEqual(nodes('M0 0 L10'), [], 'line with one coordinate');
+  });
+
+  await test('SVG path: non-finite numbers are rejected', () => {
+    assert.deepEqual(nodes('M0 0 L1e999 0'), [], 'overflow to Infinity');
+    assert.deepEqual(nodes('M0 0 L10 0 L1e999 5'), nodes('M0 0 L10 0'), 'stops before the Infinity segment');
+    assert.ok(allFinite('M0 0 A1e300 1e300 0 0 1 1e300 1e300'), 'huge arc radii');
+    assert.ok(allFinite('M1e308 0 C1e308 1e308 -1e308 1e308 0 0'), 'huge curve');
+  });
+
+  await test('SVG path: valid paths are unchanged', () => {
+    assert.equal(parsePathData('M0 0 L10 0 L10 10 Z').length, 1);
+    assert.equal(parsePathData('M0 0 h10 v10 h-10 z m20 0 l5 5').length, 2);
+  });
 }
 
 if (failed) {
