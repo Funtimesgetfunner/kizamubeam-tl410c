@@ -472,6 +472,7 @@ export class Editor {
     canvas.addEventListener('pointermove', (e) => this.onMove(e));
     canvas.addEventListener('pointerup', (e) => this.onUp(e));
     const cancelPointer = (e: PointerEvent) => {
+      this.outlinePreview?.areaInput?.stop(e.pointerId);
       if (this.sketchEdit?.dimPress?.pointerId === e.pointerId) this.sketchEdit.dimPress = undefined;
       this.cancelPointerDrag(e);
     };

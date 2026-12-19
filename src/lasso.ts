@@ -22,7 +22,7 @@ function onSeg(a:Pt,b:Pt,c:Pt):boolean {
   return Math.min(a.x,c.x)<=b.x && b.x<=Math.max(a.x,c.x) && Math.min(a.y,c.y)<=b.y && b.y<=Math.max(a.y,c.y);
 }
 /** Standard-Orientierungstest: schneiden sich die geschlossenen Segmente ab und cd (inkl. Berührung)? */
-function segsCross(a:Pt,b:Pt,c:Pt,d:Pt):boolean {
+export function segsCross(a:Pt,b:Pt,c:Pt,d:Pt):boolean {
   const o1=orient(a,b,c),o2=orient(a,b,d),o3=orient(c,d,a),o4=orient(c,d,b);
   if(o1!==o2 && o3!==o4)return true;
   return (o1===0 && onSeg(a,c,b)) || (o2===0 && onSeg(a,d,b)) || (o3===0 && onSeg(c,a,d)) || (o4===0 && onSeg(c,b,d));

@@ -2,7 +2,7 @@ import type { Editor } from '../editor';
 import { apply, Obj, Pt } from '../model';
 import { boundsOf, shapeSubs } from '../geom';
 import { imageEnclosedByLasso, insideLasso, lassoTouchMode, touchHit } from '../lasso';
-import { TOOL_HINTS } from './shared';
+import { TOOL_HINTS, areaSelectionMode } from './shared';
 import { t } from '../i18n';
 
 export interface HandleSelection {obj:Obj;sub:number;idx:number;which:'cin'|'cout'}
@@ -22,7 +22,7 @@ export class EditorSelection {
     this.drag={type:'lasso',points:[point],pointerId:event.pointerId,components,touch:false,overflow:false,doc:this.doc,
       base:[...this.sel],nodeBase:new Map(this.nodeTargets().map(o=>[o,new Set(this.nodeSelection(o))])),
       handleBase:new Map(this.nodeTargets().map(o=>[o,new Set(this.handleSelection(o))])),
-      mode:event.shiftKey && (event.ctrlKey||event.metaKey)?'remove':event.ctrlKey||event.metaKey?'toggle':event.shiftKey?'add':'set'};
+      mode:areaSelectionMode(event)};
   }
   finishLasso(this:Editor,d:Extract<NonNullable<Editor['drag']>,{type:'lasso'}>) {
     if(d.overflow){this.hint=t('Lasso zu lang; Auswahl unverändert. Kürzere Geste verwenden.');this.emit('tool');return;}

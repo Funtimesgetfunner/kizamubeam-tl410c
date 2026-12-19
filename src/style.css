@@ -6073,6 +6073,18 @@ input.jig-count {
 .contour-offset-choice:is(:hover, :focus-within) { background: var(--accent-soft); }
 .contour-offset-choice.contour-offset-problem { border-inline-start-color: #ef5471; background: rgba(239, 84, 113, 0.15); }
 .contour-offset-choice.contour-offset-pending { border-inline-start-color: #ba8a19; }
+.outline-island-row { border-inline-start: 3px solid transparent; padding: 2px 6px; }
+.outline-island-row small { display: block; }
+.outline-island-row:is(:hover, :focus-within) { background: var(--accent-soft); }
+.outline-case-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .86em; }
+.outline-case-legend span { border-inline-start: 3px solid; padding-inline-start: 5px; }
+/* Näherung zuletzt deklariert: eine angenäherte, gewählte Insel behält den lila Indikator
+   (Canvas: lila gestrichelte Näherung liegt über der gelben Auswahl). */
+.outline-island-blocked, .outline-case-legend .outline-island-blocked { border-inline-start-color: #ff5473; }
+.outline-island-selected, .outline-case-legend .outline-island-selected { border-inline-start-color: #ffdb59; }
+.outline-island-approximate, .outline-case-legend .outline-island-approximate { border-inline-start-color: #b88aff; }
+.outline-case-legend .outline-case-output { border-inline-start-color: #0d9488; }
+.outline-case-legend .outline-case-joins { border-inline-start-color: #c77414; }
 .outline-choices { max-height: 140px; overflow: auto; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
 .island-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin: 0 6px 0 2px; vertical-align: baseline; flex: none; }
 .outline-choices .outline-choice-active { outline: 2px solid var(--accent, #5b9bff); outline-offset: 2px; border-radius: 3px; background: color-mix(in srgb, var(--accent, #5b9bff) 18%, transparent); }

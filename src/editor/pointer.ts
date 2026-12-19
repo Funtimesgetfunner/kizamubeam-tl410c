@@ -13,7 +13,7 @@ import { MAX_VECTOR_SAMPLES } from '../vectorFit';
 import { closureOf } from '../shaper';
 import { genLeaves, isMarkGroup } from './generators';
 import { isSketchObj } from './sketch';
-import { HINGE_HINT_FIRST, HINGE_HINT_SECOND, LASSO_TOUCH_HINT, RULER, TOOL_HINTS } from './shared';
+import { HINGE_HINT_FIRST, HINGE_HINT_SECOND, LASSO_TOUCH_HINT, RULER, TOOL_HINTS, areaSelectionMode } from './shared';
 import { DEFAULT_HANDLE_SIZE } from './render';
 import { deformGesture, gestureSpline, hitSpline } from '../shaperSpline';
 import { ARC_MIN_RADIUS, arcPoint, arcSpec, arcSubPath, newArcDraft, snapAngle, type ArcDraft, type ArcMode } from './arc';
@@ -79,6 +79,7 @@ export class EditorPointer {
   }
 
   onDown(this: Editor, e: PointerEvent) {
+    if (this.outlinePreview?.areaInput?.active()) return;
     if (this.tool === 'sketch' && (this.sketchEdit?.frame?.pointerId !== undefined || this.sketchEdit?.trimPointer !== undefined || this.sketchEdit?.centerRectPress)) return;
     // A second pointer must not replace an in-progress freehand stroke.
     if (this.drag?.type === 'pencil' || this.drag?.type === 'shaper' || this.drag?.type === 'shaper-point' || this.drag?.type === 'freehand-edit') return;
@@ -104,7 +105,7 @@ export class EditorPointer {
     }
     if (e.button !== 0) return;
     if (this.outlinePreview) {
-      if (sx >= RULER && sy >= RULER) this.outlinePreview.pick(wp);
+      if (sx >= RULER && sy >= RULER && !this.outlinePreview.areaInput?.begin(wp, e.pointerId, areaSelectionMode(e))) this.outlinePreview.pick(wp);
       return;
     }
 
@@ -205,7 +206,7 @@ export class EditorPointer {
             this.drag = { type: 'guide', axis: g.axis, idx: gi, orig: g.v, moved: false, snapSet: this.hoverSnapSet() };
             return;
           }
-          const mode = e.shiftKey && ctrl ? 'remove' : ctrl ? 'toggle' : e.shiftKey ? 'add' : 'set';
+          const mode = areaSelectionMode(e);
           if (mode === 'set' && this.sel.length) this.setSel([]);
           this.drag = { type: 'marquee', start: wp, end: wp, base: [...this.sel], mode };
         }
@@ -497,7 +498,9 @@ export class EditorPointer {
     this.emit('view');
     if (!d && this.outlinePreview) {
       this.canvas.style.cursor = 'crosshair';
-      this.outlinePreview.move(wp);
+      const area = this.outlinePreview.areaInput;
+      if (area?.active()) area.move(wp, e.pointerId);
+      else this.outlinePreview.move(wp);
       return;
     }
     if (!d && this.pickHandler) {
@@ -963,6 +966,11 @@ export class EditorPointer {
   }
 
   onUp(this: Editor, e: PointerEvent) {
+    const area = this.outlinePreview?.areaInput;
+    if (area?.active()) {
+      if (e.button === 0) { const { sx, sy } = this.evPt(e); area.end(this.toWorld(sx, sy), e.pointerId); }
+      return;
+    }
     if((this.drag?.type==='freehand-edit'||this.drag?.type==='lasso') && this.drag.pointerId!==e.pointerId)return;
     // Ignore unrelated releases before clearing the active drag. In particular,
     // a second touch/pen can otherwise make a Pencil stroke silently disappear.

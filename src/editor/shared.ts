@@ -9,6 +9,11 @@ export type Tool = 'freehand-edit' | 'lasso' | 'select' | 'node' | 'line' | 'cur
 
 export const RULER = 22; // px
 
+export type AreaSelectionMode = 'set' | 'add' | 'toggle' | 'remove';
+export function areaSelectionMode({ shiftKey, ctrlKey, metaKey }: Pick<PointerEvent, 'shiftKey' | 'ctrlKey' | 'metaKey'>): AreaSelectionMode {
+  return ctrlKey || metaKey ? shiftKey ? 'remove' : 'toggle' : shiftKey ? 'add' : 'set';
+}
+
 /** Farben der Arbeitsfläche je Design */
 export const CANVAS_THEMES = {
   light: {
@@ -140,4 +145,3 @@ export const TOOL_HINTS: Record<Tool, string> = {
 
 /** Hinweis, solange das Objekt-Lasso per Drehrichtung (CCW) als Berührungs-Lasso läuft. */
 export const LASSO_TOUCH_HINT = t('Lasso (Berührung, gegen den Uhrzeigersinn): Berühren genügt zum Auswählen. Im Uhrzeigersinn kehrt zum Umschließen zurück. Shift ergänzt, Ctrl schaltet um, Shift+Ctrl entfernt. Esc bricht ab.');
-

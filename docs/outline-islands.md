@@ -125,6 +125,24 @@ Quellen auswählen → **Außenkontur und Inseln ableiten …**. Drei Ausgabemod
 - **Außenkontur + Inseln**: Außenkontur mit ausgewählten Innenkonturen.
 - **Nur Inseln**: ausschließlich ausgewählte Innenkonturen, ohne Außenrand.
 
+Inseln werden auf der Arbeitsfläche oder in der Liste gewählt. „Inselauswahl“
+bestimmt den Modus: Einzelauswahl (Klick auf eine Insel), Rechteck (nach
+rechts gezogen: umschließend, nach links: kreuzend) oder Lasso. Ohne Taste
+ersetzt die Areauswahl die Auswahl, Umschalt ergänzt sie, Strg/⌘ schaltet
+einzelne Inseln um und Strg/⌘ + Umschalt nimmt sie ab. Im Modus „Nur
+Außenkontur“ ist die Inselauswahl gesperrt. Zeigen oder Fokussieren einer
+Listenzeile markiert die Insel auf der Arbeitsfläche.
+
+Nur exakt ableitbare Inseln werden direkt gewählt. Eine Näherung gibt ein
+Klick auf der Arbeitsfläche nicht frei: er markiert die Insel und erklärt
+sie. Übernommen wird sie über die Liste („Näherung verwenden“) oder, wenn
+ein Rechteck/Lasso sie berührt hat, über „Berührte Näherungen verwenden“.
+Gesperrte Inseln bleiben gesperrt. Die Legende unter der Liste erklärt
+Auswahl, Ausgabevorschau, Näherung, Gesperrt und Toleranzverbindung; auf der
+Arbeitsfläche entsprechen Gelb der Auswahl, Türkis der Ausgabevorschau,
+Lila den Näherungen, Rot gesperrten Grenzen und Orange den
+Toleranzverbindungen.
+
 „Inseln“ bezeichnet hier die erkannten geschlossenen Innenbereiche, nicht die
 Gruppierungsfunktion „Pfadinseln“. Verschachtelte Inseln bleiben getrennt
 wählbar. Moduswechsel behält die Auswahl; Toleranzwechsel setzt sie zurück.

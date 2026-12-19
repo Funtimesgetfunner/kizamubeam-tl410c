@@ -8,6 +8,7 @@ const { flattenSub, SCALE } = await import('../src/clip');
 const { segments } = await import('../src/curves');
 const { outlineNetwork } = await import('../src/outlineNetwork');
 const { outlineApproximation } = await import('../src/outlineApproximation');
+const { outlineAreaHits } = await import('../src/outlineAreaSelection');
 const { buildGen, defaultParams } = await import('../src/generators');
 const { GEAR } = await import('../src/generators/gear');
 type Obj = import('../src/model').Obj;
@@ -33,6 +34,19 @@ function editor(objects: Obj[]): E {
   ed.doc.objs = [...objects]; ed.redraw = () => {}; ed.scheduleSave = () => {}; ed.syncTextLinks = () => {};
   return ed;
 }
+
+await test('area selection includes enclosed, crossed and touched islands but not empty holes', () => {
+  const islands = [[ring(0, 0, 20, 20), ring(5, 5, 10, 10)], [ring(25, 0, 5, 5)]];
+  assert.deepEqual(outlineAreaHits(islands, ring(-1, -1, 32, 22).nodes), [0, 1]);
+  assert.deepEqual(outlineAreaHits(islands, ring(-1, -1, 27, 21).nodes, true), [0]);
+  assert.deepEqual(outlineAreaHits(islands, ring(0, 0, 19, 20).nodes, true), []);
+  assert.deepEqual(outlineAreaHits(islands, ring(1, 1, 2, 2).nodes), [0]);
+  assert.deepEqual(outlineAreaHits(islands, ring(7, 7, 2, 2).nodes), []);
+  assert.deepEqual(outlineAreaHits(islands, ring(20, 20, 1, 1).nodes), [0]);
+  assert.deepEqual(outlineAreaHits(islands, ring(-2, 8, 24, 1).nodes), [0]);
+  const concave = [{x: 21, y: -3}, {x: 33, y: -3}, {x: 33, y: 7}, {x: 31, y: 7}, {x: 31, y: -1}, {x: 21, y: -1}];
+  assert.deepEqual(outlineAreaHits(islands, concave), []);
+});
 
 await test('default fills holes; click retains only chosen hole', () => {
   const p = outlinePlan([path([ring(0, 0, 100, 60), ring(10, 10, 10, 10), ring(60, 20, 20, 20)])]);

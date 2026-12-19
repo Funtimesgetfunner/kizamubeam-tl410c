@@ -830,6 +830,10 @@ export class EditorRender {
         ctx.stroke(subsToPath2D(preview.subs));
         ctx.restore();
       }
+      if (preview.approximate?.length) {
+        ctx.strokeStyle = '#b88aff'; ctx.lineWidth = 2 * px;
+        ctx.setLineDash([6 * px, 3 * px, 1 * px, 3 * px]); ctx.stroke(subsToPath2D(preview.approximate));
+      }
       if (preview.problem?.length) {
         ctx.strokeStyle = '#ff5473'; ctx.lineWidth = 3 * px;
         ctx.setLineDash([2 * px, 3 * px]); ctx.stroke(subsToPath2D(preview.problem));
@@ -840,10 +844,14 @@ export class EditorRender {
         ctx.strokeStyle = '#22222a'; ctx.lineWidth = 6 * px; ctx.stroke(path);
         ctx.strokeStyle = '#ffa657'; ctx.lineWidth = 3 * px; ctx.stroke(path);
       }
-      const problemPoint = preview.problemPoint;
-      if (problemPoint) {
+      const problemPoints = preview.problemPoints ?? (preview.problemPoint ? [preview.problemPoint] : []);
+      if (problemPoints.length) {
         ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(problemPoint.x, problemPoint.y, 7 * px, 0, Math.PI * 2);
+        ctx.beginPath();
+        for (const p of problemPoints) {
+          ctx.moveTo(p.x + 7 * px, p.y);
+          ctx.arc(p.x, p.y, 7 * px, 0, Math.PI * 2);
+        }
         ctx.strokeStyle = '#22222a'; ctx.lineWidth = 6 * px; ctx.stroke();
         ctx.strokeStyle = '#ff5473'; ctx.lineWidth = 3 * px; ctx.stroke();
       }
@@ -858,6 +866,16 @@ export class EditorRender {
         ctx.beginPath(); ctx.arc(p.x, p.y, 5 * px, 0, Math.PI * 2);
         ctx.fillStyle = '#e74757'; ctx.fill();
       }
+      }
+      if (preview.area?.length) {
+        ctx.beginPath();
+        preview.area.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+        ctx.closePath();
+        const enclose = preview.areaStyle === 'enclose', cross = preview.areaStyle === 'cross';
+        ctx.fillStyle = enclose ? 'rgba(208,32,32,0.06)' : cross ? 'rgba(16,160,48,0.06)' : 'rgba(255,215,85,0.12)';
+        ctx.fill('evenodd');
+        ctx.strokeStyle = enclose ? '#d02020' : cross ? '#10a030' : '#ffdb59'; ctx.lineWidth = (enclose || cross ? 1 : 2) * px;
+        ctx.setLineDash(enclose ? [] : [5 * px, 3 * px]); ctx.stroke();
       }
       ctx.restore();
     }
