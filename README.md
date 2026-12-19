@@ -40,7 +40,7 @@ It is open source (GPL-3.0), free of charge, and needs no account or license key
 | **Windows** (64-bit) | `KizamuBeam_…_x64-setup.exe` |
 | **Linux** (64-bit) | `KizamuBeam_…_amd64.AppImage`, `.deb` or `.rpm` |
 
-Get the latest version from the [releases page](https://github.com/KizamuBeam/kizamubeam/releases) or the [website](https://kizamubeam.github.io/kizamubeam/en/#download). Current version: **2.9.27** (stable). Once installed, KizamuBeam keeps itself up to date (Help → Check for Updates).
+Get the latest version from the [releases page](https://github.com/KizamuBeam/kizamubeam/releases) or the [website](https://kizamubeam.github.io/kizamubeam/en/#download). Current version: **2.9.28** (stable). Once installed, KizamuBeam keeps itself up to date (Help → Check for Updates).
 
 > **First start on macOS:** if macOS says the app cannot be checked, open System Settings → Privacy & Security and click “Open Anyway”.
 

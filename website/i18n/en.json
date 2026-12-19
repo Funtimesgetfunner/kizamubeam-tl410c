@@ -1,7 +1,7 @@
 {
   "lang": "en",
   "locale": "en_US",
-  "version": "2.9.27",
+  "version": "2.9.28",
   "meta": {
     "title": "KizamuBeam – Free laser engraving & cutting software",
     "description": "Free, open-source laser software for macOS, Windows and Linux. Design, engrave photos, generate boxes and gears, and send jobs straight to FluidNC, GRBL, grblHAL, Marlin and Smoothieware lasers.",
