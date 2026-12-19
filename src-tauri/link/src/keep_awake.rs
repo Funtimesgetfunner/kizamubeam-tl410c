@@ -349,9 +349,8 @@ mod platform {
                     "--who=KizamuBeam",
                     "--why=Laser job running",
                     "--mode=block",
-                    "sh",
-                    "-c",
-                    "while true; do sleep 3600; done",
+                    "sleep",
+                    "infinity",
                 ])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
