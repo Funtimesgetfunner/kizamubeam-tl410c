@@ -46,6 +46,8 @@ With **Repeat frame** switched on (check box in the Laser window, or Laser → R
 
 Before every job and every frame, KizamuBeam checks that all moves, including overscan, stay inside the work area of the machine. If the controller has not reported its origin yet (or never does, as with Marlin), a warning shows the extent of the job and must be confirmed.
 
+To stop the computer from entering automatic sleep or hibernation during long jobs (which can drop USB/COM connections), enable **Prevent sleep while running** under **Edit → Settings → Machines and services → Laser** in the desktop app (**Off** by default). You can choose **Keep system awake only** or **Keep system and screen awake**; the lock is held only while a job is running or the laser is moving, and released automatically once the machine is idle or disconnected.
+
 ## Where the job starts
 
 The **Start From** setting in the Laser window decides where the job lands:

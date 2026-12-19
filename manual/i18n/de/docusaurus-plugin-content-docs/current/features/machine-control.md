@@ -44,6 +44,8 @@ Mit **Rahmen wiederholen** (Häkchen im Laser-Fenster oder Laser → Rahmen wied
 
 Vor jedem Job und jedem Rahmen prüft KizamuBeam, ob alle Bewegungen samt Überfahrweg im Arbeitsbereich der Maschine bleiben. Hat die Steuerung ihren Ursprung noch nicht gemeldet (oder tut das nie, wie Marlin), zeigt eine Warnung die Ausdehnung des Jobs, die du bestätigen musst.
 
+Damit der Rechner bei langen Jobs nicht automatisch in den Energiesparmodus oder Ruhezustand geht (was USB-/COM-Verbindungen trennen kann), lässt sich in der Desktop-App unter **Bearbeiten → Einstellungen → Maschinen und Dienste → Laser** die Option **Ruhezustand während des Betriebs verhindern** einschalten (standardmäßig **Aus**). Zur Wahl stehen **Nur System wach halten** sowie **System und Bildschirm wach halten**; die Sperre greift nur, solange ein Job läuft oder der Laser fährt, und wird im Leerlauf oder beim Trennen automatisch wieder freigegeben.
+
 ## Wo der Job beginnt
 
 Die Einstellung **Starten ab** im Fenster Laser entscheidet, wo der Job landet:

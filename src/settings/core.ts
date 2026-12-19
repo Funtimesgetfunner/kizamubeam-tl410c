@@ -21,6 +21,7 @@ import { resetLayout } from '../dock';
 import { openToolbarDialog, setAllToolbarIconSizes, showAllBars, toolbarIconSize } from '../toolbars';
 import { openDeviceDialog, openDevicesDialog, openRotaryDialog } from '../laser';
 import { fireOverlayInPanel, setFireOverlayInPanel } from '../fireUi';
+import { keepAwakeMode, type KeepAwakeMode, setKeepAwakeMode, syncKeepAwakeToBackend } from '../keepAwake';
 import { openSetupWizard } from '../setupWizard';
 import { openSyncDialog } from '../syncDialog';
 import { openPacksDialog } from '../packsDialog';
@@ -53,6 +54,7 @@ export interface CoreSettingsHooks {
 }
 
 export function registerCoreSettings(ed: Editor, hooks: CoreSettingsHooks) {
+  void syncKeepAwakeToBackend();
   const appNote = t('Gilt für diese Installation und wird mit „Einstellungen übertragen“ auf andere Rechner übernommen.');
 
   // ---------- General ----------
@@ -516,6 +518,19 @@ export function registerCoreSettings(ed: Editor, hooks: CoreSettingsHooks) {
         label: t('Testfeuer-Overlay auch im Verschieben-Panel anzeigen'),
         hint: t('Wenn der Bedienknopf nicht vollständig sichtbar ist, erscheint das Overlay trotzdem.'),
         get: fireOverlayInPanel, set: setFireOverlayInPanel,
+      },
+      {
+        kind: 'select', id: 'machines.keepAwake', group: t('Laser'), when: desktop, def: 'off',
+        label: t('Ruhezustand während des Betriebs verhindern'),
+        keywords: t('Ruhezustand Schlafmodus Standby Energiesparen Bildschirm wach halten COM Verbindung'),
+        hint: t('Verhindert automatischen Ruhezustand und Energiesparmodus, solange ein Job läuft oder der Laser fährt. Schützt die Verbindung bei langen Aufträgen.'),
+        options: () => [
+          ['off', t('Aus|Ruhezustand')],
+          ['system', t('Nur System wach halten')],
+          ['display', t('System und Bildschirm wach halten')],
+        ],
+        get: keepAwakeMode,
+        set: (v) => setKeepAwakeMode(v as KeepAwakeMode),
       },
       { kind: 'action', id: 'machines.rotary', group: t('Laser'), label: t('Drehachse (Rotary)'), button: t('Öffnen …'), run: () => openRotaryDialog() },
       { kind: 'action', id: 'machines.setup', group: t('Laser'), label: t('Laser einrichten'), hint: t('Schritt für Schritt von der Verbindung bis zum ersten Testauftrag'), button: t('Assistent starten …'), run: () => openSetupWizard(ed) },

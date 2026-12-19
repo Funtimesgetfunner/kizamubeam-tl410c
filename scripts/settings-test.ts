@@ -222,6 +222,42 @@ await test('placeNew with importAutoGroup=false inserts, shifts, and selects all
   assert.equal((edGrouped.doc.objs[0] as { shape: { kind: string; children: unknown[] } }).shape.children.length, 2);
 });
 
+await test('keepAwakeMode defaults to off (opt-in), validates, and persists', async () => {
+  const store = new Map<string, string>();
+  const prevStorage = (globalThis as Record<string, unknown>).localStorage;
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  try {
+    const { KEEP_AWAKE_KEY, keepAwakeMode, parseKeepAwakeMode, setKeepAwakeMode } = await import('../src/keepAwake');
+    assert.equal(keepAwakeMode(), 'off');
+    assert.equal(parseKeepAwakeMode('system'), 'system');
+    assert.equal(parseKeepAwakeMode('display'), 'display');
+    assert.equal(parseKeepAwakeMode('bogus'), 'off');
+    assert.equal(parseKeepAwakeMode(null), 'off');
+
+    setKeepAwakeMode('system');
+    assert.equal(keepAwakeMode(), 'system');
+    assert.equal(store.get(KEEP_AWAKE_KEY), 'system');
+
+    setKeepAwakeMode('display');
+    assert.equal(keepAwakeMode(), 'display');
+    assert.equal(store.get(KEEP_AWAKE_KEY), 'display');
+
+    setKeepAwakeMode('off');
+    assert.equal(keepAwakeMode(), 'off');
+    assert.equal(store.has(KEEP_AWAKE_KEY), false);
+
+    store.set(KEEP_AWAKE_KEY, 'unknown');
+    assert.equal(keepAwakeMode(), 'off');
+  } finally {
+    if (prevStorage === undefined) delete (globalThis as Record<string, unknown>).localStorage;
+    else (globalThis as Record<string, unknown>).localStorage = prevStorage;
+  }
+});
+
 if (failed) {
   console.log(`${failed} Test(s) fehlgeschlagen`);
   process.exit(1);

@@ -4,6 +4,7 @@ import { Device, Firmware, FIRMWARES, PreparedGCode } from './gcode';
 import type { RemoteJobInfo } from './remoteBundle';
 import { t, tBackend } from './i18n';
 import { configText, FluidFs, OVERRIDE, overrideSteps, parseConfigFile, runCmd } from './fluidnc';
+import { syncKeepAwakeToBackend } from './keepAwake';
 import { parseFluidConfig } from './setup';
 import { FireSession, fireLockMessage, fireRequest } from './fire';
 
@@ -508,6 +509,7 @@ class Machine {
     this.emit({ type: 'connection' });
     try {
       await this.listen();
+      await syncKeepAwakeToBackend();
       const { invoke } = await import('@tauri-apps/api/core');
       if (d.conn === 'remote') return await this.connectRemote(d);
       const netPort = d.fw === 'ruida' ? (d.ruidaPort || 50200) : d.conn === 'ws' ? d.wsPort : d.tcpPort;

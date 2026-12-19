@@ -756,6 +756,7 @@ pub fn run() {
             machine::machine_pause,
             machine::machine_resume,
             machine::machine_stop,
+            machine::machine_set_keep_awake,
             fluid::fluid_upload,
             fluid::fluid_discover,
             agent::agent_info,

@@ -1,6 +1,7 @@
 //! Maschinenanbindung für die Oberfläche: Verbindung über USB-Seriell, Telnet (z. B. FluidNC, Port 23) oder WebSocket (ws.rs),
 //! Ereignisse an das Fenster, Befehle aus dem Fenster an den Übertragungs-Thread (stream.rs).
 
+use kizamubeam_link::keep_awake::{KeepAwake, KeepAwakeMode};
 use crate::stream::{Cmd, Events, Protocol, Streamer};
 use serde::Serialize;
 use std::net::{TcpStream, ToSocketAddrs};
@@ -14,6 +15,7 @@ use tauri::{AppHandle, Emitter, State};
 pub struct Machine {
     tx: Mutex<Option<Sender<Cmd>>>,
     busy: Arc<AtomicBool>,
+    keep_awake: Arc<KeepAwake>,
 }
 
 impl Machine {
@@ -24,7 +26,17 @@ impl Machine {
     }
 }
 
-struct WindowEvents(AppHandle);
+struct WindowEvents {
+    app: AppHandle,
+    keep_awake: Arc<KeepAwake>,
+    conn_id: u64,
+}
+
+impl Drop for WindowEvents {
+    fn drop(&mut self) {
+        self.keep_awake.end_connection(self.conn_id);
+    }
+}
 
 #[derive(Serialize, Clone)]
 struct Progress {
@@ -42,23 +54,27 @@ struct Done {
 
 impl Events for WindowEvents {
     fn line(&self, line: &str) {
-        let _ = self.0.emit("machine-line", line);
+        self.keep_awake.on_line(self.conn_id, line);
+        let _ = self.app.emit("machine-line", line);
         crate::remote::machine_event("line", serde_json::json!(line));
     }
     fn progress(&self, sent: usize, acked: usize, total: usize, errors: usize) {
+        self.keep_awake.set_job_active(self.conn_id, true);
         let p = Progress { sent, acked, total, errors };
         crate::remote::machine_event("progress", serde_json::to_value(&p).unwrap_or_default());
-        let _ = self.0.emit("machine-progress", p);
+        let _ = self.app.emit("machine-progress", p);
     }
     fn done(&self, ok: bool, message: &str) {
+        self.keep_awake.set_job_active(self.conn_id, false);
         let d = Done { ok, message: message.into() };
         crate::remote::machine_event("done", serde_json::to_value(&d).unwrap_or_default());
-        let _ = self.0.emit("machine-done", d);
+        let _ = self.app.emit("machine-done", d);
     }
     fn closed(&self, reason: Option<String>) {
+        self.keep_awake.end_connection(self.conn_id);
         let reason = reason.unwrap_or_default();
         crate::remote::machine_event("machine_closed", serde_json::json!(reason));
-        let _ = self.0.emit("machine-closed", reason);
+        let _ = self.app.emit("machine-closed", reason);
     }
 }
 
@@ -127,7 +143,8 @@ pub async fn machine_connect(
     let (tx, rx) = channel();
     let busy = state.busy.clone();
     busy.store(false, Ordering::SeqCst);
-    let events = WindowEvents(app);
+    let conn_id = state.keep_awake.begin_connection();
+    let events = WindowEvents { app, keep_awake: state.keep_awake.clone(), conn_id };
 
     if fw.as_deref() == Some("ruida") {
         let magic = match ruida_magic.as_deref() {
@@ -283,6 +300,12 @@ pub async fn machine_stop(state: State<'_, Machine>, fire_session: Option<u64>, 
     } else {
         state.send(Cmd::Stop)
     }
+}
+
+#[tauri::command]
+pub async fn machine_set_keep_awake(state: State<'_, Machine>, mode: String) -> Result<(), String> {
+    state.keep_awake.set_mode(KeepAwakeMode::parse(&mode)?);
+    Ok(())
 }
 
 async fn fire_response(received: std::sync::mpsc::Receiver<Result<(), String>>) -> Result<(), String> {

@@ -44,6 +44,8 @@ Con **Ripeti frame** attivo (casella nella finestra Laser, oppure Laser → Ripe
 
 Prima di ogni lavoro e di ogni frame, KizamuBeam verifica che tutti i movimenti, overscan compreso, restino nell’area di lavoro della macchina. Se il controller non ha ancora comunicato la sua origine (o non lo fa mai, come Marlin), un avviso mostra l’estensione del lavoro, che devi confermare.
 
+Per evitare che il computer entri automaticamente in sospensione o ibernazione durante lavori lunghi (interrompendo la connessione USB/COM), attiva **Impedisci sospensione durante il funzionamento** in **Modifica → Impostazioni → Macchine e servizi → Laser** nell’app desktop (**Disattivato** per impostazione predefinita). Puoi scegliere **Mantieni attivo solo il sistema** oppure **Mantieni attivi sistema e schermo**; il blocco è attivo solo mentre un lavoro è in corso o il laser è in movimento e viene rilasciato automaticamente a macchina ferma o disconnessa.
+
 ## Dove inizia il lavoro
 
 L’impostazione **Inizia da** nella finestra Laser decide dove finisce il lavoro:
