@@ -12,8 +12,29 @@ use crate::topwisdom_body::{
     PathLayer, PathOp, ScaffoldCutParams,
 };
 
-/// Vendor circle used ~192 compact steps (r ≈ 36.3 mm).
-pub const DEFAULT_CIRCLE_STEPS: u32 = 192;
+/// LightBurn TopWisdom curve tolerance (mm) when subdividing circles and curves.
+pub const CURVE_TOLERANCE_MM: f64 = 0.050;
+
+/// Equal circle steps so each chord sagitta stays ≤ [`CURVE_TOLERANCE_MM`].
+pub fn circle_steps_mm(r_mm: f64) -> u32 {
+    circle_steps_for_radius_mm(r_mm, CURVE_TOLERANCE_MM)
+}
+
+/// Equal circle steps for radius `r_mm` and chord sagitta tolerance `tol_mm`.
+pub fn circle_steps_for_radius_mm(r_mm: f64, tol_mm: f64) -> u32 {
+    const MIN_STEPS: u32 = 3;
+    if !(r_mm.is_finite() && r_mm > 0.0 && tol_mm.is_finite() && tol_mm > 0.0) {
+        return MIN_STEPS;
+    }
+    if tol_mm >= r_mm {
+        return MIN_STEPS;
+    }
+    let half = (1.0 - tol_mm / r_mm).clamp(-1.0, 1.0).acos();
+    if !(half.is_finite() && half > 0.0) {
+        return MIN_STEPS;
+    }
+    ((std::f64::consts::PI / half).ceil() as u32).max(MIN_STEPS)
+}
 
 /// AutoLaser Engrave accuracy / hatch pitch (TzOutput layer B, `base-rectnagle-engrave`).
 pub const ENGRAVE_HATCH_PITCH_MM: f64 = 0.05;
@@ -473,13 +494,13 @@ impl LayerAcc {
         }
         if self.poly.len() >= 2 {
             let pts = std::mem::take(&mut self.poly);
-            // Closed chord ring → Circle (vendor 192×a1), else line-style 81/a2 polyline.
+            // Closed chord ring → Circle sampled to CURVE_TOLERANCE_MM, else polyline.
             if let Some((cx, cy, r)) = fit_circle_mm(&pts) {
                 self.geom.push(CanvasGeom::Circle {
                     cx_mm: cx,
                     cy_mm: cy,
                     r_mm: r,
-                    steps: DEFAULT_CIRCLE_STEPS,
+                    steps: circle_steps_mm(r),
                     flag20: true,
                 });
             } else {
@@ -1335,7 +1356,7 @@ mod tests {
 
     #[test]
     fn gcode_chord_ring_becomes_circle_a1_not_polyline_81() {
-        // 64-gon ≈ circle → CanvasGeom::Circle → 192×a1 like Tzoutput layer A.
+        // 64-gon ≈ circle → CanvasGeom::Circle sampled to CURVE_TOLERANCE_MM.
         let mut lines = vec![
             ";KB_OUT=CIR".into(),
             ";KB_TW_LAYER=0 sub=-1 sMin=20 sMax=30".into(),
@@ -1364,11 +1385,33 @@ mod tests {
             .iter()
             .filter(|o| matches!(o, PathOp::RelXy { flag20: true, .. }))
             .count();
-        assert_eq!(n_a1, DEFAULT_CIRCLE_STEPS as usize);
+        assert_eq!(n_a1, circle_steps_mm(r) as usize);
         let (name, w, h) = inspect_out_file(&bytes).expect("inspect");
         assert_eq!(name, "CIR");
         assert!((w - 20.0).abs() < 0.05, "w={w}");
         assert!((h - 20.0).abs() < 0.05, "h={h}");
+    }
+
+    #[test]
+    fn circle_steps_keep_sagitta_within_curve_tolerance() {
+        assert_eq!(CURVE_TOLERANCE_MM, 0.050);
+        for r_mm in [0.5, 10.0, 36.306, 100.0] {
+            let n = circle_steps_mm(r_mm);
+            assert!(n >= 3, "r={r_mm} steps={n}");
+            let half = std::f64::consts::PI / (n as f64);
+            let sagitta = r_mm * (1.0 - half.cos());
+            assert!(
+                sagitta <= CURVE_TOLERANCE_MM + 1e-9,
+                "r={r_mm} steps={n} sagitta={sagitta}"
+            );
+            if n > 3 {
+                let coarser = r_mm * (1.0 - (std::f64::consts::PI / ((n - 1) as f64)).cos());
+                assert!(
+                    coarser > CURVE_TOLERANCE_MM - 1e-9,
+                    "r={r_mm} steps={n} not minimal, coarser={coarser}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1382,7 +1425,7 @@ mod tests {
                     cx_mm: r,
                     cy_mm: r,
                     r_mm: r,
-                    steps: DEFAULT_CIRCLE_STEPS,
+                    steps: circle_steps_mm(r),
                     flag20: true,
                 }],
             hatch_pitch_mm: None,
@@ -1423,7 +1466,7 @@ mod tests {
             .iter()
             .filter(|o| matches!(o, PathOp::RelXy { flag20: true, .. }))
             .count();
-        assert_eq!(n_a1, DEFAULT_CIRCLE_STEPS as usize);
+        assert_eq!(n_a1, circle_steps_mm(r) as usize);
         // Layer B polyline here is explicit flag20=false (81). G-code Save defaults to a1.
         let path1 = layer_b_at + 80;
         let end = f.body.len() - BODY_SECTION_END.len();
@@ -1494,7 +1537,7 @@ mod tests {
                 cx_mm: 36.306,
                 cy_mm: 36.306,
                 r_mm: 36.306,
-                steps: DEFAULT_CIRCLE_STEPS,
+                steps: circle_steps_mm(36.306),
                 flag20: true,
             }],
             hatch_pitch_mm: None,
@@ -1511,7 +1554,7 @@ mod tests {
             .iter()
             .filter(|o| matches!(o, PathOp::RelXy { flag20: true, .. }))
             .count();
-        assert_eq!(n_a1, DEFAULT_CIRCLE_STEPS as usize);
+        assert_eq!(n_a1, circle_steps_mm(36.306) as usize);
     }
 
     #[test]

@@ -45,8 +45,8 @@ const DEFAULT_BED_X_UM: i64 = 700_000;
 const DEFAULT_BED_Y_UM: i64 = 500_000;
 /// Axis Control absolute speed percent (`0x2C` / FUN_18000ab30) — matches Home smoke.
 const ABS_MOVE_SPEED_PCT: i32 = 100;
-/// Contour/Frame densify chord (mm). Hull corners alone look stair-stepped on curves.
-const FRAME_MAX_CHORD_MM: f64 = 2.0;
+/// Contour/Frame densify chord (mm). Same 0.050 mm curve tolerance as circle sampling.
+const FRAME_MAX_CHORD_MM: f64 = kizamubeam_core::topwisdom_geom::CURVE_TOLERANCE_MM;
 /// Travel pace at 100% Axis Control for Contour stream (matches `feed_to_speed_pct`).
 const FRAME_SPEED_MM_PER_MIN_AT_100: f64 = 3000.0;
 
@@ -940,20 +940,30 @@ mod densify_tests {
     #[test]
     fn densify_splits_long_edge() {
         let pts = [(0.0, 0.0), (10.0, 0.0)];
-        let d = densify_path_mm(&pts, 2.0);
-        assert!(d.len() >= 6, "expected ≥5 segments → ≥6 pts, got {}", d.len());
+        let d = densify_path_mm(&pts, super::FRAME_MAX_CHORD_MM);
+        let expected = (10.0 / super::FRAME_MAX_CHORD_MM).ceil() as usize + 1;
+        assert_eq!(
+            d.len(),
+            expected,
+            "10 mm / {} mm chord",
+            super::FRAME_MAX_CHORD_MM
+        );
         assert!((d[0].0 - 0.0).abs() < 1e-9 && (d[0].1 - 0.0).abs() < 1e-9);
         let last = *d.last().unwrap();
         assert!((last.0 - 10.0).abs() < 1e-9 && (last.1 - 0.0).abs() < 1e-9);
         for w in d.windows(2) {
             let len = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
-            assert!(len <= 2.0 + 1e-6, "chord {len} > 2mm");
+            assert!(
+                len <= super::FRAME_MAX_CHORD_MM + 1e-6,
+                "chord {len} > {} mm",
+                super::FRAME_MAX_CHORD_MM
+            );
         }
     }
 
     #[test]
     fn densify_keeps_short_path() {
-        let pts = [(0.0, 0.0), (1.5, 0.0), (1.5, 1.5)];
+        let pts = [(0.0, 0.0), (0.04, 0.0), (0.04, 0.04)];
         let d = densify_path_mm(&pts, super::FRAME_MAX_CHORD_MM);
         assert_eq!(d.len(), 3);
     }
@@ -977,8 +987,12 @@ mod laser_on_gates {
     }
 
     #[test]
-    fn save_circles_stay_192_and_frame_chord_stays_2mm() {
-        assert_eq!(kizamubeam_core::topwisdom_geom::DEFAULT_CIRCLE_STEPS, 192);
-        assert_eq!(super::FRAME_MAX_CHORD_MM, 2.0);
+    fn save_circles_and_frame_use_0050_mm_curve_tolerance() {
+        assert_eq!(kizamubeam_core::topwisdom_geom::CURVE_TOLERANCE_MM, 0.050);
+        assert_eq!(super::FRAME_MAX_CHORD_MM, 0.050);
+        let steps = kizamubeam_core::topwisdom_geom::circle_steps_mm(36.306);
+        assert!(steps >= 3);
+        let sagitta = 36.306 * (1.0 - (std::f64::consts::PI / (steps as f64)).cos());
+        assert!(sagitta <= 0.050 + 1e-9, "sagitta={sagitta}");
     }
 }
