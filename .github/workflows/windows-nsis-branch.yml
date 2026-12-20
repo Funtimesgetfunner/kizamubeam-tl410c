@@ -1,0 +1,98 @@
+# Unsigned Windows NSIS installer for the laser-off TopWisdom branch.
+# Trigger: push to cursor/tw-laser-off-upstream-1b64.
+# Fork-only: builds the gated installer (Start disabled, host Start-tail off)
+# and uploads setup.exe as a workflow artifact. Does not create a GitHub Release or tag.
+# Do not merge this workflow upstream.
+name: Windows NSIS (laser-off branch)
+
+on:
+  push:
+    branches:
+      - cursor/tw-laser-off-upstream-1b64
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-nsis-laser-off-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-nsis:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Confirm gated laser-off build
+        shell: bash
+        run: |
+          grep -q 'const TOPWISDOM_START_ENABLED: bool = false;' src-tauri/src/topwisdom_machine.rs
+          grep -q 'const TOPWISDOM_HOST_START_TAIL: bool = false;' src-tauri/src/topwisdom_machine.rs
+          if grep -q 'const TOPWISDOM_START_ENABLED: bool = true;' src-tauri/src/topwisdom_machine.rs; then
+            echo "::error::Start must stay disabled in the gated build"
+            exit 1
+          fi
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          TAG="v${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved tag=$TAG version=$VERSION"
+
+      - name: Ensure unsigned / no updater artifacts
+        shell: bash
+        run: |
+          node -e "
+            const fs = require('fs');
+            const f = 'src-tauri/tauri.conf.json';
+            const c = JSON.parse(fs.readFileSync(f, 'utf8'));
+            c.bundle = c.bundle || {};
+            c.bundle.createUpdaterArtifacts = false;
+            fs.writeFileSync(f, JSON.stringify(c, null, 2) + '\n');
+          "
+          # Do not export TAURI_SIGNING_PRIVATE_KEY — unsigned installer only.
+
+      - name: Build Windows NSIS (unsigned)
+        # No TAURI_SIGNING_* / Apple / Authenticode env vars on purpose.
+        run: npm run tauri -- build --bundles nsis
+
+      - name: Locate installer
+        id: artifact
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if (( ${#files[@]} == 0 )); then
+            echo "::error::No NSIS setup.exe under src-tauri/target/release/bundle/nsis/"
+            ls -la src-tauri/target/release/bundle/nsis/ || true
+            exit 1
+          fi
+          echo "path=${files[0]}" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "${files[0]}")" >> "$GITHUB_OUTPUT"
+          ls -la "${files[0]}"
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KizamuBeam-${{ steps.meta.outputs.tag }}-windows-nsis-unsigned-laser-off
+          path: ${{ steps.artifact.outputs.path }}
+          if-no-files-found: error
