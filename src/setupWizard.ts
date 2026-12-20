@@ -159,14 +159,20 @@ export function openSetupWizard(ed: Editor) {
     live.push(() => (devSel.disabled = presetSel.disabled = addBtn.disabled = machine.connected || machine.connecting));
 
     const set = (patch: Partial<Device>) => patchDevice(ed, patch);
+    const isTw = device.fw === 'topwisdom';
+    if (isTw && device.conn !== 'serial') set({ conn: 'serial', baud: 19200, dtr: true, homeOnConnect: false });
     const connSel = h('select', { onchange: (e: Event) => (set({ conn: (e.target as HTMLSelectElement).value as Device['conn'] }), render()) },
       h('option', { value: 'serial', selected: device.conn === 'serial' }, t('USB-Kabel')),
-      h('option', { value: 'tcp', selected: device.conn === 'tcp' }, t('Netzwerk / WLAN (Telnet)')),
-      h('option', { value: 'ws', selected: device.conn === 'ws' }, t('Netzwerk / WLAN (WebSocket)')),
+      ...(!isTw
+        ? [
+            h('option', { value: 'tcp', selected: device.conn === 'tcp' }, t('Netzwerk / WLAN (Telnet)')),
+            h('option', { value: 'ws', selected: device.conn === 'ws' }, t('Netzwerk / WLAN (WebSocket)')),
+          ]
+        : []),
     ) as HTMLSelectElement;
     const rows: (HTMLElement | string)[] = [h('label', {}, t('Anschluss')), connSel];
     const inputs: HTMLElement[] = [connSel];
-    if (device.conn === 'serial') {
+    if (device.conn === 'serial' || isTw) {
       const portSel = h('select', { onchange: (e: Event) => set({ port: (e.target as HTMLSelectElement).value }) }) as HTMLSelectElement;
       const fill = (ports: PortInfo[]) => {
         portSel.textContent = '';
@@ -186,11 +192,17 @@ export function openSetupWizard(ed: Editor) {
         });
       scan();
       const scanBtn = h('button', { class: 'btn small', onclick: scan }, t('Neu suchen')) as HTMLButtonElement;
-      const baud = h('select', { onchange: (e: Event) => set({ baud: Number((e.target as HTMLSelectElement).value) }) },
-        ...[57600, 115200, 230400, 250000, 460800, 921600].map((b) => h('option', { value: String(b), selected: b === device.baud }, String(b))),
-      ) as HTMLSelectElement;
-      rows.push(h('label', {}, t('Schnittstelle')), h('div', { class: 'conn-row' }, portSel, scanBtn), h('label', {}, t('Baudrate')), baud);
-      inputs.push(portSel, scanBtn, baud);
+      rows.push(h('label', {}, t('Schnittstelle')), h('div', { class: 'conn-row' }, portSel, scanBtn));
+      inputs.push(portSel, scanBtn);
+      if (isTw) {
+        rows.push(h('div', { class: 'note wide' }, t('TopWisdom: Fest USB @ 19200 8N1 (DTR an). Baudrate und Netzanschluss entfallen.')));
+      } else {
+        const baud = h('select', { onchange: (e: Event) => set({ baud: Number((e.target as HTMLSelectElement).value) }) },
+          ...[19200, 57600, 115200, 230400, 250000, 460800, 921600].map((b) => h('option', { value: String(b), selected: b === device.baud }, String(b))),
+        ) as HTMLSelectElement;
+        rows.push(h('label', {}, t('Baudrate')), baud);
+        inputs.push(baud);
+      }
     } else {
       const host = h('input', { type: 'text', value: device.host, placeholder: t('z. B. 192.168.1.50 oder fluidnc.local'), onchange: (e: Event) => set({ host: (e.target as HTMLInputElement).value.trim() }) }) as HTMLInputElement;
       const isWs = device.conn === 'ws';
@@ -206,6 +218,9 @@ export function openSetupWizard(ed: Editor) {
         if (machine.connected) return machine.disconnect();
         (document.activeElement as HTMLElement | null)?.blur();
         facts = emptyFacts();
+        if (device.fw === 'topwisdom') {
+          patchDevice(ed, { conn: 'serial', baud: 19200, dtr: true, homeOnConnect: false });
+        }
         // Der Assistent referenziert beim Verbinden nie; ob das sicher ist, klärt erst Schritt 3
         await machine.connect(device, false);
         if (machine.connected) go(1);
@@ -216,9 +231,13 @@ export function openSetupWizard(ed: Editor) {
       connectBtn.disabled = machine.connecting || !isTauri();
     });
 
+    const intro = isTw
+      ? t('TopWisdom TL-410C: USB-Kabel zur FTDI-Schnittstelle (meist COM3 @ 19200). AutoLaser schließen, bevor du verbindest.')
+      : t('Schalte den Laser ein und verbinde ihn per USB-Kabel oder über das Netzwerk. Die meisten günstigen Diodenlaser mit GRBL hängen am USB-Kabel (115200 Baud); FluidNC-Steuerungen erreichst du meist über WLAN, die Adresse zeigt deren Weboberfläche.');
+
     return [
       h('h4', {}, t('Maschine finden und verbinden')),
-      para(t('Schalte den Laser ein und verbinde ihn per USB-Kabel oder über das Netzwerk. Die meisten günstigen Diodenlaser mit GRBL hängen am USB-Kabel (115200 Baud); FluidNC-Steuerungen erreichst du meist über WLAN, die Adresse zeigt deren Weboberfläche.')),
+      para(intro),
       h('div', { class: 'form setup-form' },
         h('label', {}, t('Gerät')), h('div', { class: 'conn-row' }, devSel),
         h('label', {}, t('oder neu')), h('div', { class: 'conn-row' }, presetSel, addBtn),
@@ -239,10 +258,19 @@ export function openSetupWizard(ed: Editor) {
     detecting = true;
     render();
     try {
-      // Ruida spricht kein G-Code: keine Abfrage mit $I/M115/version, die Steuerung meldet sich beim Verbinden
+      // Ruida / TopWisdom: kein GRBL-$I — Profil steht fest; Version kommt vom Connect-Log bzw. Label.
       if (device.fw === 'ruida') {
         facts = { ...emptyFacts(), fw: 'ruida', version: ruidaCard(seen) ?? FIRMWARES.ruida.label };
         await readSettings();
+        return;
+      }
+      if (device.fw === 'topwisdom') {
+        const fromLog = [...seen].reverse().find((l) => /TopWisdom|V\.L\d|TZD_/i.test(l));
+        facts = {
+          ...emptyFacts(),
+          fw: 'topwisdom',
+          version: fromLog?.replace(/^\[TopWisdom\]\s*/i, '').trim() || FIRMWARES.topwisdom.label,
+        };
         return;
       }
       const lines = [...seen];
@@ -279,6 +307,18 @@ export function openSetupWizard(ed: Editor) {
           h('tr', {}, h('th', {}, t('Arbeitsbereich')), h('td', {}, mf.bed ? `${mf.bed.w} × ${mf.bed.h} mm` : unk)),
         ),
         para(t('Ruida-Steuerungen speichern Leistung, Endschalter und Schritte je mm selbst. Diese Werte änderst du am Bedienfeld der Maschine oder mit der Software des Herstellers; KizamuBeam liest hier nur den Arbeitsbereich.')),
+        h('div', { class: 'conn-row' }, connBtn(t('Erneut abfragen'), () => detect())),
+      );
+      return out;
+    }
+    if (device.fw === 'topwisdom' || facts.fw === 'topwisdom') {
+      out.push(
+        h('table', { class: 'setup-facts' },
+          h('tr', {}, h('th', {}, t('Steuerung')), h('td', {}, facts.version || FIRMWARES.topwisdom.label)),
+          h('tr', {}, h('th', {}, t('Arbeitsbereich')), h('td', {}, `${device.bedW} × ${device.bedH} mm`)),
+          h('tr', {}, h('th', {}, t('Verbindung')), h('td', {}, 'USB 19200 8N1')),
+        ),
+        para(t('TopWisdom: Kein GRBL-$$/$I. Version und Bettgröße kommen vom Connect (Session); Leistung und Ursprung stellst du am Bedienfeld ein.')),
         h('div', { class: 'conn-row' }, connBtn(t('Erneut abfragen'), () => detect())),
       );
       return out;
@@ -320,8 +360,12 @@ export function openSetupWizard(ed: Editor) {
         await readSettings();
       }
     } else if (fix.action === 'home') {
-      if (!homingAllowed(device.limitSwitches, machineFacts(facts))) return;
-      await machine.send(fw().home);
+      if (device.fw === 'topwisdom') {
+        await machine.send('$H');
+      } else {
+        if (!homingAllowed(device.limitSwitches, machineFacts(facts))) return;
+        await machine.send(fw().home);
+      }
     } else if (fix.action === 'unlock' && fw().unlock) await machine.send(fw().unlock!);
     render();
   }
@@ -343,25 +387,41 @@ export function openSetupWizard(ed: Editor) {
   function stepCheck(): HTMLElement[] {
     const out: HTMLElement[] = [h('h4', {}, t('Maschinenkonfiguration überprüfen'))];
     if (!machine.connected) return [...out, needConn()];
-    out.push(para(t('Der Assistent ändert an der Steuerung nichts von selbst. Vorschläge für die Firmware werden erst nach deinem Klick und einer Rückfrage gesendet; der alte Wert steht dabei, damit du ihn zurücksetzen kannst.')));
+    const isTwCheck = device.fw === 'topwisdom';
+    out.push(para(
+      isTwCheck
+        ? t('TopWisdom: Keine GRBL-$$-Prüfung. Unten nur Werkursprung-Home und Stopp-Hinweise.')
+        : t('Der Assistent ändert an der Steuerung nichts von selbst. Vorschläge für die Firmware werden erst nach deinem Klick und einer Rückfrage gesendet; der alte Wert steht dabei, damit du ihn zurücksetzen kannst.'),
+    ));
     const mf = machineFacts(facts);
-    const ask = (v: Switches, label: string) =>
-      h('label', { class: 'check' },
-        h('input', { type: 'radio', name: 'setup-switches', checked: device.limitSwitches === v, onchange: () => (patchDevice(ed, { limitSwitches: v }), render()) }),
-        label,
+    if (!isTwCheck) {
+      const ask = (v: Switches, label: string) =>
+        h('label', { class: 'check' },
+          h('input', { type: 'radio', name: 'setup-switches', checked: device.limitSwitches === v, onchange: () => (patchDevice(ed, { limitSwitches: v }), render()) }),
+          label,
+        );
+      out.push(
+        h('div', { class: 'setup-question' },
+          h('div', {}, t('Hat deine Maschine Endschalter (kleine Schalter oder Sensoren an den Enden der Achsen)?')),
+          h('div', { class: 'checks' }, ask('yes', t('Ja')), ask('no', t('Nein')), ask('unknown', t('Weiß nicht'))),
+          mf.switches !== null && device.limitSwitches === 'unknown'
+            ? para(mf.switches ? t('Laut FluidNC-Konfiguration sind an X und Y Endschalter angeschlossen.') : t('Laut FluidNC-Konfiguration sind an X und Y keine Endschalter angeschlossen.'))
+            : null,
+        ),
       );
-    out.push(
-      h('div', { class: 'setup-question' },
-        h('div', {}, t('Hat deine Maschine Endschalter (kleine Schalter oder Sensoren an den Enden der Achsen)?')),
-        h('div', { class: 'checks' }, ask('yes', t('Ja')), ask('no', t('Nein')), ask('unknown', t('Weiß nicht'))),
-        mf.switches !== null && device.limitSwitches === 'unknown'
-          ? para(mf.switches ? t('Laut FluidNC-Konfiguration sind an X und Y Endschalter angeschlossen.') : t('Laut FluidNC-Konfiguration sind an X und Y keine Endschalter angeschlossen.'))
-          : null,
-      ),
-    );
+    }
     const list = h('div', { class: 'setup-findings' });
     const fill = () => {
       list.textContent = '';
+      if (device.fw === 'topwisdom') {
+        list.append(findingEl({
+          id: 'tw-ok',
+          level: 'ok',
+          title: t('TopWisdom-Profil aktiv'),
+          text: t('Serial @ 19200; Home = Werkursprung; Rahmen laserfrei; Start mit Leistung hier nicht freigeben (kein Chiller).'),
+        }));
+        return;
+      }
       const findings = checkConfig({
         facts, device, switches: device.limitSwitches, state: machine.status.state, mpos: machine.status.mpos, wco: machine.workOffset(),
       });
@@ -371,20 +431,25 @@ export function openSetupWizard(ed: Editor) {
     };
     fill();
     out.push(list);
-    if (!facts.fw && !Object.keys(facts.grbl).length) out.push(para(t('Noch keine Einstellungen gelesen: Im Schritt „Erkennen“ die Steuerung abfragen.')));
-    // Referenzfahrt nur mit Endschaltern
-    const canHome = () => homingAllowed(device.limitSwitches, machineFacts(facts));
+    if (!facts.fw && !Object.keys(facts.grbl).length && device.fw !== 'topwisdom') {
+      out.push(para(t('Noch keine Einstellungen gelesen: Im Schritt „Erkennen“ die Steuerung abfragen.')));
+    }
+    const isTw = device.fw === 'topwisdom';
+    // GRBL: Referenzfahrt nur mit Endschaltern. TopWisdom: App-Home = Werkursprung 0x2C (nicht 机器原点).
+    const canHome = () => (isTw ? machine.connected && !machine.running : homingAllowed(device.limitSwitches, machineFacts(facts)));
     const homeNote = para(
-      switchesOf(device.limitSwitches, mf) === 'yes'
-        ? mf.homing === false ? t('Die Referenzfahrt ist in der Steuerung ausgeschaltet.') : t('Bei der Referenzfahrt fährt der Kopf langsam an die Endschalter. Halte die Achsen frei.')
-        : t('Ohne bestätigte Endschalter bietet der Assistent keine Referenzfahrt an.'),
+      isTw
+        ? t('TopWisdom: „Home“ fährt den Werkursprung an (0x2C → ≈0,0), nicht die Maschinen-Endschalter. Freien Weg zum Ursprung prüfen.')
+        : switchesOf(device.limitSwitches, mf) === 'yes'
+          ? mf.homing === false ? t('Die Referenzfahrt ist in der Steuerung ausgeschaltet.') : t('Bei der Referenzfahrt fährt der Kopf langsam an die Endschalter. Halte die Achsen frei.')
+          : t('Ohne bestätigte Endschalter bietet der Assistent keine Referenzfahrt an.'),
     );
     out.push(
       h('h4', {}, t('Position')),
       homeNote,
       h('div', { class: 'conn-row' },
-        connBtn(t('Referenzfahrt starten'), () => canHome() && machine.send(fw().home), canHome),
-        ...(fw().unlock ? [connBtn(t('Entsperren ({cmd})', { cmd: fw().unlock! }), () => machine.send(fw().unlock!))] : []),
+        connBtn(isTw ? t('Werkursprung anfahren ($H)') : t('Referenzfahrt starten'), () => canHome() && machine.send(isTw ? '$H' : fw().home), canHome),
+        ...(!isTw && fw().unlock ? [connBtn(t('Entsperren ({cmd})', { cmd: fw().unlock! }), () => machine.send(fw().unlock!))] : []),
         connBtn(t('Erneut prüfen'), async () => (await readSettings(), render())),
       ),
     );
@@ -406,10 +471,15 @@ export function openSetupWizard(ed: Editor) {
     if (rotaryOn(device) && device.rotary.axis === 'Y') out.push(para(t('Die Drehachse ist eingeschaltet und steckt am Y-Anschluss. Für diesen Test die normale Y-Achse anschließen oder die Drehachse ausschalten.'), 'note error'));
     const canMove = () => !machine.status.state.startsWith('Alarm');
     const move = (dx: number, dy: number) => {
-      machine.send('M5');
+      if (device.fw !== 'topwisdom') machine.send('M5');
       for (const l of fw().jog(dx, dy, 1000)) machine.send(l);
     };
-    const alarmNote = para(t('Die Steuerung ist im Alarm. Erst im Schritt „Prüfen“ referenzieren oder entsperren.'), 'note error');
+    const alarmNote = para(
+      device.fw === 'topwisdom'
+        ? t('Die Steuerung ist im Alarm. Stopp (D1 01), Zustand am Bedienfeld prüfen — kein GRBL-$X.')
+        : t('Die Steuerung ist im Alarm. Erst im Schritt „Prüfen“ referenzieren oder entsperren.'),
+      'note error',
+    );
     live.push(() => (alarmNote.hidden = canMove()));
     out.push(alarmNote);
 
@@ -492,7 +562,12 @@ export function openSetupWizard(ed: Editor) {
 
   function stepTest(): HTMLElement[] {
     const out: HTMLElement[] = [h('h4', {}, t('Einen einfachen Testauftrag lasern'))];
-    out.push(para(t('Ein Quadrat mit einem Kreis darin, als Linie mit niedriger Leistung. Der Test erscheint nicht auf der Arbeitsfläche. Lege ein Stück Pappe oder Restholz unter den Laser und stelle den Fokus ein.')));
+    const isTw = device.fw === 'topwisdom';
+    out.push(para(
+      isTw
+        ? t('TopWisdom: Vorschau und laserfreier Rahmen sind ok. Einen echten Test mit Leistung nicht starten — Maschine ohne Chiller; Laser-an ungetestet.')
+        : t('Ein Quadrat mit einem Kreis darin, als Linie mit niedriger Leistung. Der Test erscheint nicht auf der Arbeitsfläche. Lege ein Stück Pappe oder Restholz unter den Laser und stelle den Fokus ein.'),
+    ));
     const source = (): JobSource => {
       const { doc, layer } = buildTestJob(test, ed.doc.bed);
       return { doc, layer: () => layer, imgLayer: () => defaultImageLayer(), name: t('Testauftrag'), color: () => '#d04020' };
@@ -515,16 +590,25 @@ export function openSetupWizard(ed: Editor) {
     out.push(
       h('div', { class: 'form setup-form' },
         ...field(t('Größe (mm)'), 'size', t('Kantenlänge des Quadrats')),
-        ...field(t('Leistung (%)'), 'power', t('Niedrig anfangen; erhöhen, wenn kaum etwas zu sehen ist')),
-        ...field(t('Geschwindigkeit (mm/min)'), 'speed', t('Vorschub beim Lasern')),
-        h('label', {}, t('Starten ab')), startSel,
+        ...(isTw
+          ? []
+          : [
+              ...field(t('Leistung (%)'), 'power', t('Niedrig anfangen; erhöhen, wenn kaum etwas zu sehen ist')),
+              ...field(t('Geschwindigkeit (mm/min)'), 'speed', t('Vorschub beim Lasern')),
+              h('label', {}, t('Starten ab')),
+              startSel,
+            ]),
       ),
-      para(where[device.startFrom]),
+      ...(isTw ? [] : [para(where[device.startFrom])]),
       h('div', { class: 'conn-row' },
         h('button', { class: 'btn', title: t('Ablauf und Dauer ansehen'), onclick: () => openPreview(ed, source()) }, t('Vorschau')),
         connBtn(t('Rahmen abfahren'), () => frameJob(ed, false, source()), () => !runBlocker()),
       ),
     );
+    if (isTw) {
+      out.push(para(t('Assistent für TopWisdom endet hier mit Rahmen/Vorschau — kein lasernder Testauftrag.'), 'note'));
+      return out;
+    }
     const checks = [
       t('Material liegt flach unter dem Laser, der Fokus ist eingestellt.'),
       t('Ich habe den Rahmen abgefahren, der Test liegt auf dem Material.'),

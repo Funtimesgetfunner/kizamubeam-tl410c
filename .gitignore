@@ -2,6 +2,7 @@ node_modules/
 dist/
 src-tauri/target/
 src-tauri/gen/
-src-tauri/core/tests/fixtures/
+src-tauri/core/tests/fixtures/*
+!src-tauri/core/tests/fixtures/topwisdom/
 website/catalog/
 artifacts/

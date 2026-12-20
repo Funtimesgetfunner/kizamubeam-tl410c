@@ -131,6 +131,12 @@ await test('Eingebaute Gerätevorlagen: jede Datei gültig, id passt zum Pfad, k
   const vm = P.builtinPresets().find((e) => e.id === 'kizamubeam.virtual-machine')!;
   assert.equal(vm.preset.host, '127.0.0.1');
   assert.equal(vm.preset.tcpPort, 2323);
+  const tw = P.builtinPresets().find((e) => e.id === 'kizamubeam.virtual-tl410c')!;
+  assert.equal(tw.preset.fw, 'topwisdom');
+  assert.equal(tw.preset.conn, 'serial');
+  assert.equal(tw.preset.port, 'kizamubeam-tl410c-virtual');
+  assert.equal(tw.preset.bedW, 700);
+  assert.equal(tw.preset.bedH, 500);
 });
 
 await test('Gerätevorlagen gruppieren: Hersteller alphabetisch, dann allgemein, dann Pakete ohne Hersteller', () => {

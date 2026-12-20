@@ -154,6 +154,28 @@ const PROBE_VARS = { probeMax: 40, probeFeed: 150, focusLift: 7 };
 /** Examples to add with one click. Air assist uses the device's own air command. */
 export function macroPresets(fw: Firmware, airCmd: Device['airCmd']): MacroPreset[] {
   if (fw === 'ruida') return [];
+  if (fw === 'topwisdom') {
+    return [
+      {
+        key: 'tw-home',
+        name: t('Werkursprung'),
+        tip: t('Fährt den TopWisdom-Werkursprung an (0x2C → ≈0,0), nicht Maschinen-Endschalter.'),
+        gcode: '$H',
+      },
+      {
+        key: 'tw-origin',
+        name: t('Zum Nullpunkt'),
+        tip: t('Absolute Fahrt nach X0 Y0 (0x2C/85).'),
+        gcode: 'G0 X0 Y0',
+      },
+      {
+        key: 'tw-reset',
+        name: t('Soft-Reset'),
+        tip: t('TopWisdom 复位 ($X → 0x4D). Alarm am Panel ggf. zusätzlich prüfen.'),
+        gcode: '$X',
+      },
+    ];
+  }
   const air: MacroPreset[] = [
     { key: 'air-on', name: t('Air Assist an'), tip: t('Schaltet Air Assist ein.'), gcode: airCmd },
     { key: 'air-off', name: t('Air Assist aus'), tip: t('Schaltet Air Assist aus.'), gcode: 'M9' },
@@ -199,7 +221,8 @@ export type MacroResult =
   | { ok: false; sent: number; line: string; reason: 'error' | 'alarm' | 'timeout' | 'lost' | 'stopped'; reply?: string };
 
 /** Probing and dwell commands can take long: they answer only after the motion ends */
-const longLine = (l: string) => /G\s*38|G\s*0*4(?![0-9])|\$H/i.test(l);
+/** Probing, dwell, TW Home/$X, and abs G0/G1 (0x2C settle can exceed the short macro timeout). */
+const longLine = (l: string) => /G\s*38|G\s*0*4(?![0-9])|G\s*0*(?:0|1)(?![0-9])|\$H|\$X/i.test(l);
 
 /**
  * Send macro lines one at a time and wait for each `ok`. Stops at the first `error`, alarm, lost

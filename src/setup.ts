@@ -475,6 +475,8 @@ export type Query = (cmds: string[], ms?: number) => Promise<string[]>;
 
 /** Read the controller's settings for the given firmware into facts (read only, nothing is changed) */
 export async function readSettings(facts: Facts, fw: Firmware, query: Query): Promise<void> {
+  // TopWisdom: no GRBL $$ / Fluid config — bed from device profile / connect params.
+  if (fw === 'topwisdom') return;
   // Ruida: die Anbindung beantwortet $$ mit dem Arbeitsbereich aus der Steuerung ($130/$131)
   if (fw === 'ruida') facts.grbl = parseGrblSettings(await query(['$$'], 4000));
   else if (fw === 'fluidnc') {

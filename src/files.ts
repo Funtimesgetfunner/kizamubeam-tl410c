@@ -14,6 +14,7 @@ import { importDxf, importSvg, ImportResult, ImportParseOptions, PathBuilder, tr
 import { buildDxf, dpiScale, ExportItem, ExportOp, LayerInfo, limitImageDpi } from './vecexport';
 import { FallbackResolver, importPdfPages, isPdf } from './pdfimport';
 import { importRuida, isRuidaFile } from './ruida';
+import { importTopWisdomOut, isTopWisdomOut } from './topwisdomOut';
 import { importRld, isRld } from './rld';
 import { applyDocJobSettings, device } from './laser';
 import { dirOf, resolveStartDir } from './fileDirs';
@@ -702,7 +703,7 @@ const IMAGE_EXT = ['png', 'jpg', 'jpeg', 'bmp', 'gif', 'webp', 'tif', 'tiff'];
 /** Was Importieren annimmt; .kza = Eintrag der Bibliothek */
 export const MODEL_EXT = ['stl', 'obj'];
 export const STEP_EXT = ['step', 'stp'];
-export const IMPORT_EXT = ['svg', 'dxf', 'pdf', 'ai', 'lbrn2', 'lbrn', 'rd', 'rld', ...IMAGE_EXT, ...MODEL_EXT, ...STEP_EXT, 'kza'];
+export const IMPORT_EXT = ['svg', 'dxf', 'pdf', 'ai', 'lbrn2', 'lbrn', 'rd', 'rld', 'out', ...IMAGE_EXT, ...MODEL_EXT, ...STEP_EXT, 'kza'];
 const MIME: Record<string, string> = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', bmp: 'image/bmp', gif: 'image/gif', webp: 'image/webp',
 };
@@ -767,6 +768,9 @@ async function parseFile(name: string, bytes: Uint8Array, bedH: () => number, be
   if (ext === 'rd' || (!ext && isRuidaFile(bytes))) {
     return { kind: 'lbrn', res: importRuida(bytes, bedW(), bedH(), device.ruidaOrigin ?? 'top-right') };
   }
+  if (ext === 'out' || (!ext && isTopWisdomOut(bytes))) {
+    return { kind: 'lbrn', res: importTopWisdomOut(bytes, bedW(), bedH()) };
+  }
   const head = new TextDecoder().decode(bytes.slice(0, 512)).trimStart();
   if (ext === 'lbrn2' || ext === 'lbrn' || isLbrn(head)) {
     const res = await convertLbrn(new TextDecoder().decode(bytes), { bedH: bedH(), assetId: hashId, flipImage: flipImageV, maskImage: maskImageData });
@@ -787,7 +791,7 @@ async function parseFile(name: string, bytes: Uint8Array, bedH: () => number, be
   if (ext === 'dxf' || /^\s*0\s*\r?\n\s*SECTION/.test(head)) return { kind: 'vectors', res: importDxf(new TextDecoder().decode(bytes), { reportSkipped, dxfFallbackUnit: opts.dxfFallbackUnit }) };
   if (ext === 'tif' || ext === 'tiff' || isTiff(bytes)) return { kind: 'image', ...(await decodeTiff(bytes)) };
   const mime = MIME[ext] ?? sniffImage(bytes);
-  if (!mime) throw new Error(t('Dateiformat wird nicht unterstützt (SVG, DXF, PDF, AI, RD, PNG, JPG, BMP, GIF, WebP, TIFF).'));
+  if (!mime) throw new Error(t('Dateiformat wird nicht unterstützt (SVG, DXF, PDF, AI, RD, OUT, PNG, JPG, BMP, GIF, WebP, TIFF).'));
   return { kind: 'image', dataUrl: await bytesToDataUrl(bytes, mime), dpi: readDpi(bytes) };
 }
 
@@ -923,6 +927,7 @@ export async function importFile(ed: Editor) {
         [t('Vektoren (SVG, DXF, PDF, AI)'), ['svg', 'dxf', 'pdf', 'ai']],
         [t('LightBurn-Projekte'), ['lbrn2', 'lbrn']],
         [t('Ruida-Aufträge (.rd)'), ['rd']],
+        [t('TopWisdom-Aufträge (.out)'), ['out']],
         [t('RDWorks-Projekte (.rld)'), ['rld']],
         [t('3D-Modelle (STEP, STL, OBJ)'), [...STEP_EXT, ...MODEL_EXT]],
         [t('Bibliotheks-Einträge'), ['kza']],

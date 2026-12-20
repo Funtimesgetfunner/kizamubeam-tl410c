@@ -109,6 +109,10 @@ pub async fn machine_ports() -> Vec<PortInfo> {
             description: "KizamuBeam Virtual Machine".into(),
         });
     }
+    out.push(PortInfo {
+        name: kizamubeam_core::topwisdom_virtual::VIRTUAL_TL410C_PORT.into(),
+        description: "KizamuBeam Virtual Machine (TL-410C)".into(),
+    });
     out
 }
 
@@ -134,6 +138,8 @@ pub async fn machine_connect(
     ruida_magic: Option<String>,
     ruida_origin: Option<String>,
     dtr: Option<bool>,
+    // TopWisdom `.out` header name (device uploadName); jobs may override via `;KB_OUT=`.
+    upload_name: Option<String>,
 ) -> Result<(), String> {
     // Ältere Oberflächen schicken keinen Puffer; unter 64 und über 16 KiB ist sicher ein Tippfehler
     let rx_buffer = rx_buffer.unwrap_or(crate::stream::RX_BUFFER).clamp(64, 16384);
@@ -145,6 +151,41 @@ pub async fn machine_connect(
     busy.store(false, Ordering::SeqCst);
     let conn_id = state.keep_awake.begin_connection();
     let events = WindowEvents { app, keep_awake: state.keep_awake.clone(), conn_id };
+
+    if fw.as_deref() == Some("topwisdom") {
+        if kind != "serial" {
+            return Err("TopWisdom unterstützt derzeit nur USB-Seriell (COM).".into());
+        }
+        if port.trim().is_empty() {
+            return Err("Keine Schnittstelle gewählt".into());
+        }
+        let streamer = if port.trim() == kizamubeam_core::topwisdom_virtual::VIRTUAL_TL410C_PORT {
+            crate::topwisdom_machine::TopWisdomStreamer::connect_virtual(
+                events,
+                busy,
+                upload_name,
+                ruida_origin,
+                bed_w,
+                bed_h,
+            )?
+        } else {
+            // TL-410C live path is 19200 8N1; ignore UI baud mistakes.
+            let p = crate::serial_transport::open(port.trim(), 19200, dtr.or(Some(true)))
+                .map_err(|e| format!("{}: {e}", port.trim()))?;
+            crate::topwisdom_machine::TopWisdomStreamer::connect(
+                p,
+                events,
+                busy,
+                upload_name,
+                ruida_origin,
+                bed_w,
+                bed_h,
+            )?
+        };
+        std::thread::spawn(move || streamer.run(rx));
+        *state.tx.lock().unwrap() = Some(tx);
+        return Ok(());
+    }
 
     if fw.as_deref() == Some("ruida") {
         let magic = match ruida_magic.as_deref() {

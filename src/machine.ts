@@ -1,6 +1,6 @@
 // Verbindung zur Maschine (FluidNC/GRBL). Die eigentliche Kommunikation läuft im Rust-Kern (src-tauri/src/machine.rs);
 // hier liegen Zustand, Statusauswertung und die Befehle für die Oberfläche.
-import { Device, Firmware, FIRMWARES, PreparedGCode } from './gcode';
+import { Device, Firmware, FIRMWARES, loadDevices, PreparedGCode, saveDevices } from './gcode';
 import type { RemoteJobInfo } from './remoteBundle';
 import { t, tBackend } from './i18n';
 import { configText, FluidFs, OVERRIDE, overrideSteps, parseConfigFile, runCmd } from './fluidnc';
@@ -525,6 +525,7 @@ class Machine {
         ruidaPort: d.ruidaPort || 50200, ruidaJogPort: d.ruidaJogPort || 50207,
         ruidaMagic: d.ruidaMagic || 'auto', ruidaOrigin: d.ruidaOrigin || 'top-right',
         dtr: d.dtr ?? null,
+        uploadName: d.fw === 'topwisdom' ? (d.uploadName ?? null) : null,
       });
       this.connected = true;
       ++this.connectionGeneration;
@@ -533,7 +534,7 @@ class Machine {
       this.log(t('Verbunden mit {where}.', { where }));
       this.syncRuidaStart(d);
       // Ohne Endschalter nie referenzieren, die Achsen würden bis zum Anschlag fahren
-      if (home && d.limitSwitches !== 'no') await this.send(fw.home);
+      if (home && d.limitSwitches !== 'no' && d.fw !== 'topwisdom' && fw.home) await this.send(fw.home);
       // FluidNC: Konfiguration im Hintergrund lesen (Kühlmittel, Ausgänge, Dateiname)
       if (fw.read === 'fluidnc') this.readFluidConfig().catch(() => {});
     } catch (e) {
@@ -603,17 +604,23 @@ class Machine {
     if (d.fw === 'xtool' || d.fw === 'ruida') return null;
     const ticket = this.frameTicket();
     if (this.framePositionDirty) {
-      const commands = this.frameCommands;
-      const grbl = d.fw === 'grbl' || d.fw === 'grblhal' || d.fw === 'fluidnc';
-      const lines = await this.query([grbl ? '$$' : 'M400'], 2500, true);
-      if (ticket !== this.frameTicket() || this.frameCommands !== commands + 1 ||
-          !lines.some((line) => /^ok\b/i.test(line))) return null;
-      const units = lines.map((line) => /^\s*\$(?:13|\/?report\/inches)\s*=\s*(0|1|false|true)(?:\s|$)/i.exec(line)?.[1]).find(Boolean);
-      this.frameReportScale = !grbl ? 1 : units === undefined ? null : /^(1|true)$/i.test(units) ? 25.4 : 1;
-      if (this.frameReportScale === null) return null;
-      this.wco.known = false;
-      this.framePositionAt = -Infinity;
-      this.framePositionDirty = false;
+      // TopWisdom: MPos from D1 12 poll (mm) — no GRBL $$ / Marlin M400 fence (those never `ok`).
+      if (d.fw === 'topwisdom') {
+        this.frameReportScale = 1;
+        this.framePositionDirty = false;
+      } else {
+        const commands = this.frameCommands;
+        const grbl = d.fw === 'grbl' || d.fw === 'grblhal' || d.fw === 'fluidnc';
+        const lines = await this.query([grbl ? '$$' : 'M400'], 2500, true);
+        if (ticket !== this.frameTicket() || this.frameCommands !== commands + 1 ||
+            !lines.some((line) => /^ok\b/i.test(line))) return null;
+        const units = lines.map((line) => /^\s*\$(?:13|\/?report\/inches)\s*=\s*(0|1|false|true)(?:\s|$)/i.exec(line)?.[1]).find(Boolean);
+        this.frameReportScale = !grbl ? 1 : units === undefined ? null : /^(1|true)$/i.test(units) ? 25.4 : 1;
+        if (this.frameReportScale === null) return null;
+        this.wco.known = false;
+        this.framePositionAt = -Infinity;
+        this.framePositionDirty = false;
+      }
     }
     const position = this.framePosition(d);
     if (position) return position;
@@ -790,9 +797,26 @@ class Machine {
     }
   }
 
+  /** TopWisdom `.out` header name from device uploadName (+ optional increment). */
+  private twOutName(): string {
+    const st = loadDevices();
+    const d = st.devices.find((x) => x.id === this.connectedDevice);
+    const raw = (d?.uploadName?.trim() || 'KIZAMU').replace(/\.out$/i, '');
+    let stem = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+    if (!stem) stem = 'KIZAMU';
+    if (d?.uploadIncrement) {
+      const n = d.uploadCounter ?? 0;
+      stem = `${stem}_${n}`.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || stem;
+      d.uploadCounter = n + 1;
+      saveDevices(st);
+    }
+    return stem;
+  }
+
   /** Auftrag senden: fertige Zeilen oder G-Code, den der Rust-Kern schon vorbereitet hat (prepareGCode) */
   async runJob(lines: string[], times: Float64Array | null) {
-    return this.startJob(lines.length, times, false, { cmd: 'machine_job', args: { lines } });
+    const out = this.fwId === 'topwisdom' ? [`;KB_OUT=${this.twOutName()}`, ...lines] : lines;
+    return this.startJob(out.length, times, false, { cmd: 'machine_job', args: { lines: out } });
   }
   async runFrame(lines: string[], returnAt: number | null) {
     return this.startJob(lines.length, null, true, { cmd: 'machine_job', args: { lines, returnAt } });

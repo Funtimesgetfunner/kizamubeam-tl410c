@@ -407,6 +407,9 @@ export function openJobGraphDialog(ed: Editor) {
     if (!lines.length) return null;
     const bad = checkCustomGcode(lines, device.sMax);
     if (device.fw === 'ruida') return h('div', { class: 'jg-warn' }, t('Eigener G-Code entfällt bei Ruida.'));
+    if (device.fw === 'topwisdom') {
+      return h('div', { class: 'jg-warn' }, t('TopWisdom: Eigener G-Code fließt nur in Extents/Leistung der .out-Datei — Pfade werden nicht zeilenweise gestreamt.'));
+    }
     return bad.length ? h('div', { class: 'jg-error' }, ...bad.map((b) => h('div', {}, b))) : h('div', { class: 'jg-warn' }, t('⚠ Eigener G-Code: Er läuft so, wie er hier steht. Bitte zuerst in der Vorschau oder ohne Material prüfen.'));
   }
   /** Input that edits one node field; typing merges into one undo step per focus */

@@ -11,9 +11,11 @@ mod remote;
 mod spell;
 mod sync;
 mod templates;
+mod topwisdom_link;
+mod topwisdom_machine;
 mod updater;
 // Machine link (streaming, WebSocket, Ruida, serial) lives in the kizamubeam-link crate, shared with KizamuBeam Mobile
-use kizamubeam_link::{ruida_link, serial_transport, stream, ws};
+pub(crate) use kizamubeam_link::{ruida_link, serial_transport, stream, ws};
 
 use tauri_plugin_dialog::DialogExt;
 
@@ -676,6 +678,7 @@ pub fn run() {
             _ => tauri::webview::PermissionResponse::Default,
         })
         .manage(machine::Machine::default())
+        .manage(topwisdom_link::TopWisdomState::default())
         .manage(agent::Agent::default())
         .manage(netcam::NetCams::default())
         .manage(remote::Remote::default())
@@ -741,6 +744,18 @@ pub fn run() {
             machine::machine_ports,
             machine::machine_connect,
             machine::machine_disconnect,
+            topwisdom_link::topwisdom_connect,
+            topwisdom_link::topwisdom_position,
+            topwisdom_link::topwisdom_axes,
+            topwisdom_link::topwisdom_disconnect,
+            topwisdom_link::topwisdom_step_x,
+            topwisdom_link::topwisdom_step_y,
+            topwisdom_link::topwisdom_step,
+            topwisdom_link::topwisdom_cmd6,
+            topwisdom_link::topwisdom_cmd7,
+            topwisdom_link::topwisdom_d5,
+            topwisdom_link::topwisdom_build_out,
+            topwisdom_link::topwisdom_inspect_out,
             machine::machine_send,
             machine::machine_realtime,
             machine::machine_job,

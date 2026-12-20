@@ -304,11 +304,18 @@ export function runBlocker(): string | null {
     if (machine.remote.state && !machine.remote.state.machine.connected) return t('Der Host ist gerade nicht mit dem Laser verbunden.');
     return null;
   }
-  if (machine.status.state.startsWith('Alarm'))
+  if (machine.status.state.startsWith('Alarm')) {
+    if (device.fw === 'topwisdom') {
+      return t('Die Maschine ist im Alarmzustand. TopWisdom: Stopp (D1 01), optional Soft-Reset $X (0x4D/复位), dann Bedienfeld prüfen.');
+    }
     return fw().unlock
       ? t('Die Maschine ist im Alarmzustand. Erst referenzieren (Home) oder entsperren ({unlock}).', { unlock: fw().unlock! })
       : t('Die Maschine ist im Alarmzustand. Erst referenzieren (Home).');
-  if (device.startFrom === 'current' && !machine.status.wpos) return t('Die aktuelle Position ist noch nicht bekannt.');
+  }
+  // TopWisdom `.out` is extents-centred; startFrom/jobOrigin do not place the job.
+  if (device.fw !== 'topwisdom' && device.startFrom === 'current' && !machine.status.wpos) {
+    return t('Die aktuelle Position ist noch nicht bekannt.');
+  }
   return null;
 }
 
@@ -417,7 +424,33 @@ function stillRunnable(): boolean {
   return !why;
 }
 
+/**
+ * TopWisdom Start ungated with rust `TOPWISDOM_START_ENABLED`. PC Start builds the same
+ * LCD path `.out` as Save (not the bbox scaffold) and stores it. Host Start-tail stays
+ * off unless the testing checkbox under Start is checked.
+ */
+export function topWisdomStartBlocker(): string | null {
+  return null;
+}
+
+/** Testing checkbox: host Start-tail after store. Session-only, default off, never persisted. */
+let twHostStartTail = false;
+export function topWisdomHostStartTail(): boolean {
+  return twHostStartTail;
+}
+function setTopWisdomHostStartTail(v: boolean) {
+  twHostStartTail = v;
+}
+/** Start jobs: attach `;KB_TW_START_TAIL=1` only when the testing checkbox is on. */
+export function withTopWisdomStartTail(g: PreparedGCode): PreparedGCode {
+  if (device.fw !== 'topwisdom' || !twHostStartTail || !g.lines?.length) return g;
+  if (g.lines.some((l) => l.trim() === ';KB_TW_START_TAIL=1')) return g;
+  return { ...g, lines: [';KB_TW_START_TAIL=1', ...g.lines] };
+}
+
 export async function startJob(ed: Editor, src?: JobSource) {
+  const twBlock = topWisdomStartBlocker();
+  if (twBlock) return void notify(twBlock, true);
   if (!canRun()) return;
   if (machine.remote) {
     if (!src && !(await designOk(ed))) return;
@@ -431,7 +464,7 @@ export async function startJob(ed: Editor, src?: JobSource) {
   const est = estimate(job.moves, device);
   const g = await prepareGCode(job, device, est, src?.name, src?.layer ?? ((i) => ed.layer(i)));
   notify(t('Job gestartet, geschätzt {total}.', { total: formatDuration(est.total) }));
-  if ((await runGCode(g)) && !src) ed.afterJob();
+  if ((await runGCode(withTopWisdomStartTail(g))) && !src) ed.afterJob();
 }
 
 /**
@@ -439,6 +472,8 @@ export async function startJob(ed: Editor, src?: JobSource) {
  * die Stelle ist Bewegung i bei Anteil frac. Der Job wird neu berechnet und muss zur Vorschau passen.
  */
 export async function startJobAt(ed: Editor, preview: Moves, i: number, frac: number, src?: JobSource): Promise<boolean> {
+  const twBlock = topWisdomStartBlocker();
+  if (twBlock) return notify(twBlock, true), false;
   if (!canRun()) return false;
   if (machine.remote) return notify(t('„Start hier“ geht über einen anderen KizamuBeam noch nicht.'), true), false;
   const job = await makeJob(ed, false, src);
@@ -459,7 +494,7 @@ export async function startJobAt(ed: Editor, preview: Moves, i: number, frac: nu
   const at = formatDuration(Math.max(0, total - est.total));
   const g = await prepareGCode(job, device, est, t('{name} ab {at}', { name: src?.name ?? 'KizamuBeam', at }), src?.layer ?? ((i) => ed.layer(i)));
   notify(t('Job ab {at} gestartet, geschätzt {total}.', { at, total: formatDuration(est.total) }));
-  return runGCode(g);
+  return runGCode(withTopWisdomStartTail(g));
 }
 
 /** One frame lap; true if it was started. Later laps of a continuous frame stop instead of asking about the work area. */
@@ -563,7 +598,9 @@ export async function frameJob(ed: Editor, contour: boolean, src?: JobSource, re
 export async function saveGCode(ed: Editor, src?: JobSource) {
   const job = await makeJob(ed, false, src);
   if (nothingToDo(job)) return;
-  if (device.startFrom === 'current') notify(t('Hinweis: Die Datei enthält die aktuelle Laserposition als Startpunkt.'));
+  if (device.fw !== 'topwisdom' && device.startFrom === 'current') {
+    notify(t('Hinweis: Die Datei enthält die aktuelle Laserposition als Startpunkt.'));
+  }
   const g = await prepareGCode(
     job,
     device,
@@ -579,6 +616,29 @@ export async function saveGCode(ed: Editor, src?: JobSource) {
       ? await saveBinary(name, 'Ruida (.rd)', 'rd', g.ruida)
       : (await native<string | null>('ruida_save', { id: g.id, defaultName: name, filterName: 'Ruida (.rd)' })) !== null;
     if (saved && !src) ed.afterJob();
+    return;
+  }
+  if (device.fw === 'topwisdom') {
+    if (!isTauri() || !g.lines) {
+      notify(t('TopWisdom-.out speichern braucht die Desktop-App.'), true);
+      return;
+    }
+    const raw = (device.uploadName?.trim() || src?.name || 'KIZAMU').replace(/\.out$/i, '');
+    let stem = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+    if (!stem) stem = 'KIZAMU';
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const bytes = new Uint8Array(
+        await invoke<number[]>('topwisdom_build_out', {
+          lines: [`;KB_OUT=${stem}`, ...g.lines],
+          filename: stem,
+        }),
+      );
+      const saved = await saveBinary(`${stem}.out`, 'TopWisdom (.out)', 'out', bytes);
+      if (saved && !src) ed.afterJob();
+    } catch (e) {
+      notify(t('Speichern fehlgeschlagen: {error}', { error: tBackend(String(e)) }), true);
+    }
     return;
   }
   const name = `${slug}.gcode`;
@@ -601,6 +661,25 @@ export async function uploadRuidaToController(ed: Editor, src?: JobSource) {
   const g = await prepareGCode(job, device, est, fname, src?.layer ?? ((i) => ed.layer(i)), { filename: fname, upload: true });
   const ok = await machine.runPrepared(g);
   if (ok && fname === suggestStoredName(fname)) confirmStoredName(fname);
+  if (ok && !src) ed.afterJob();
+}
+
+/** TopWisdom: send `.out` only (no Start-tail) — panel Reading File / Range, like Ruida mem store. */
+export async function uploadTopWisdomToController(ed: Editor, src?: JobSource) {
+  if (!canRun()) return;
+  if (!isTauri()) return notify(t('TopWisdom-Upload braucht die Desktop-App.'), true);
+  const job = await makeJob(ed, false, src);
+  if (nothingToDo(job) || (!src && !designOk(ed)) || !boundsOk(ed, job)) return;
+  const def = (device.uploadName?.trim() || src?.name || 'KIZAMU').replace(/\.out$/i, '');
+  const raw = prompt(t('Dateiname auf dem TopWisdom-Bedienfeld (max. 24 Zeichen, A–Z / 0–9 / _ / -):'), def);
+  if (!raw) return;
+  let stem = raw.replace(/\.out$/i, '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+  if (!stem) stem = 'KIZAMU';
+  job.warnings.forEach((w) => notify(w));
+  const est = estimate(job.moves, device);
+  const g = await prepareGCode(job, device, est, stem, src?.layer ?? ((i) => ed.layer(i)));
+  if (!g.lines) return notify(t('Job konnte nicht vorbereitet werden.'), true);
+  const ok = await machine.runJob([`;KB_OUT=${stem}`, ';KB_TW_UPLOAD=1', ...g.lines], g.times);
   if (ok && !src) ed.afterJob();
 }
 
@@ -932,6 +1011,11 @@ function laserTab(ed: Editor): HTMLElement {
   const frameB = big('frame', t('Rahmen'), t('Rechteck um den Job abfahren'), () => frameJob(ed, false));
   const contourB = big('contour', t('Kontur'), t('Umriss des Jobs abfahren (Gummiband)'), () => frameJob(ed, true));
   const homeB = big('home', t('Home'), t('Referenzfahrt'), async () => {
+    // TopWisdom: App Home = work-origin 0x2C, not GRBL limit-seek.
+    if (device.fw === 'topwisdom') {
+      machine.send('$H');
+      return;
+    }
     if (device.limitSwitches === 'no' && !await confirmAsync(t('Für dieses Gerät ist angegeben, dass es keine Endschalter hat. Eine Referenzfahrt fährt dann bis zum Anschlag.\n\nTrotzdem referenzieren?'), { focus: 'cancel' })) return;
     if (rotaryOn(device) && device.rotary.axis === 'Y' && !await confirmAsync(t('Die Drehachse steckt am Y-Anschluss. Eine Referenzfahrt kann sie endlos drehen lassen, weil es dort keinen Endschalter gibt.\n\nTrotzdem referenzieren?'), { focus: 'cancel' })) return;
     machine.send((machine.remote ? machine.fw : fw()).home);
@@ -944,7 +1028,10 @@ function laserTab(ed: Editor): HTMLElement {
   const ruidaMemB = h('button', {
     class: 'btn',
     title: t('Job als benannte Datei im internen Speicher der Ruida-Steuerung ablegen (ohne sofortigen Start)'),
-    onclick: () => uploadRuidaToController(ed),
+    onclick: () => {
+      if (device.fw === 'topwisdom') return void uploadTopWisdomToController(ed);
+      return void uploadRuidaToController(ed);
+    },
   }, t('In Steuerung speichern …')) as HTMLButtonElement;
   const bar = h('div', { class: 'progress' }, h('div', { class: 'fill' }));
   const progTxt = h('div', { class: 'progress-text' });
@@ -1018,21 +1105,37 @@ function laserTab(ed: Editor): HTMLElement {
     pinTxt,
     h('div', { class: 'conn-row' }, portSel, refreshBtn, connBtn),
     h('div', { class: 'laser-grid' }, startB, pauseB, stopB, frameB, contourB, homeB, originB, previewB, saveB),
+    (() => {
+      const c = h('input', { type: 'checkbox' }) as HTMLInputElement;
+      c.checked = false;
+      c.addEventListener('change', () => setTopWisdomHostStartTail(c.checked));
+      return h('label', {
+        class: 'check',
+        hidden: true,
+        'data-tw-start-tail': '1',
+        title: t('Test: nach dem Speichern den Host-Start-tail (E1 04 D1 00) senden. Standard aus.'),
+      }, c, t('Testing check'));
+    })(),
     ruidaMemB,
     frameViewRow,
     bar,
     progTxt,
     ovBox,
-    h('div', { class: 'form' },
+    h('div', { class: 'form', 'data-tw-hide': '1' },
       h('label', {}, t('Starten ab')), startFrom,
       h('label', {}, t('Job-Ursprung')), originGrid,
     ),
     h('div', { class: 'checks' },
       check(t('Nur Auswahl'), t('Nur die ausgewählten Objekte lasern'), () => device.cutSelected, (v) => (device.cutSelected = v)),
       check(t('Rahmen wiederholen'), t('Rahmen und Kontur laufen in einer Schleife, bis man sie erneut anklickt oder stoppt. Jede Runde wird neu berechnet, verschobene Objekte sind also gleich in der nächsten Runde zu sehen.'), () => device.frameRepeat, (v) => (device.frameRepeat = v)),
-      check(t('Drehachse'), t('Rotary einschalten: Y wird zur Umfangsrichtung des Objekts'), () => device.rotary.enabled, (v) => (device.rotary = { ...device.rotary, enabled: v })),
-      h('button', { class: 'btn small', title: t('Drehachse (Rotary) einrichten'), onclick: () => openRotaryDialog() }, t('Drehachse …')),
+      (() => {
+        const rot = check(t('Drehachse'), t('Rotary einschalten: Y wird zur Umfangsrichtung des Objekts'), () => device.rotary.enabled, (v) => (device.rotary = { ...device.rotary, enabled: v }));
+        rot.dataset.twHide = '1';
+        return rot;
+      })(),
+      h('button', { class: 'btn small', 'data-tw-hide': '1', title: t('Drehachse (Rotary) einrichten'), onclick: () => openRotaryDialog() }, t('Drehachse …')),
     ),
+    h('div', { class: 'note', hidden: true, 'data-tw-start-note': '1' }, t('TopWisdom: PC-Start speichert das LCD-Pfad-.out (ohne Host-Start-tail). Schneiden: Panel-Start. Range / Reading File am Bedienfeld.')),
     jobOrderBox(ed, check),
     h('div', { class: 'conn-row' },
       h('button', { class: 'btn', title: t('Umsortier-Schalter des Geräte-Presets einstellen (Innen zuerst, Leerwege, Gruppen, Ecken)'), onclick: () => openOptimizeDialog() }, t('Optimierung …')),
@@ -1105,6 +1208,12 @@ function laserTab(ed: Editor): HTMLElement {
     portSel.disabled = on || machine.connecting || !isTauri();
     refreshBtn.disabled = portSel.disabled;
     for (const b of [startB, frameB, contourB, homeB, originB]) b.disabled = !on || busy;
+    startB.title = device.fw === 'topwisdom'
+      ? t('Pfad-.out speichern (LCD-Encoder). Schneiden: Panel-Start.')
+      : t('Job starten');
+    homeB.title = device.fw === 'topwisdom'
+      ? t('Werkursprung anfahren (0x2C → 0,0), nicht Maschinen-Endschalter')
+      : t('Referenzfahrt');
     // A running continuous frame is ended with the button that started it
     const looping = frameLooping();
     frameB.classList.toggle('cur', looping === 'frame');
@@ -1112,10 +1221,19 @@ function laserTab(ed: Editor): HTMLElement {
     if (looping) (looping === 'frame' ? frameB : contourB).disabled = !on;
     pauseB.disabled = !on || machine.fire.locked;
     stopB.disabled = !on;
-    saveB.lastChild!.textContent = device.fw === 'ruida' ? '.rd' : 'G-Code';
-    saveB.title = device.fw === 'ruida' ? t('Als Ruida-Datei (.rd) speichern') : t('G-Code speichern');
-    ruidaMemB.hidden = device.fw !== 'ruida';
+    saveB.lastChild!.textContent = device.fw === 'ruida' ? '.rd' : device.fw === 'topwisdom' ? '.out' : 'G-Code';
+    saveB.title = device.fw === 'ruida'
+      ? t('Als Ruida-Datei (.rd) speichern')
+      : device.fw === 'topwisdom'
+        ? t('Als TopWisdom-.out speichern (Design-Pfade, Panel/USB Range)')
+        : t('G-Code speichern');
+    const memFw = device.fw === 'ruida' || device.fw === 'topwisdom';
+    ruidaMemB.hidden = !memFw;
     ruidaMemB.disabled = !on || busy;
+    ruidaMemB.title = device.fw === 'topwisdom'
+      ? t('TopWisdom: .out übertragen ohne Start (Panel Reading File / Range)')
+      : t('Job als benannte Datei im internen Speicher der Ruida-Steuerung ablegen (ohne sofortigen Start)');
+    ruidaMemB.textContent = t('In Steuerung speichern …');
     const hold = machine.status.state.startsWith('Hold');
     pauseB.lastChild!.textContent = hold ? t('Weiter') : t('Pause');
     setIcon(pauseB.firstChild as HTMLElement, hold ? 'play' : 'pause');
@@ -1155,6 +1273,19 @@ function laserTab(ed: Editor): HTMLElement {
     startFrom.value = device.startFrom;
     originBtns.forEach((b, k) => b.classList.toggle('cur', k === device.jobOrigin));
     originGrid.classList.toggle('disabled', device.startFrom === 'absolute');
+    const tw = device.fw === 'topwisdom';
+    root.querySelectorAll<HTMLElement>('[data-tw-hide]').forEach((el) => { el.hidden = tw; });
+    const twStartNote = root.querySelector<HTMLElement>('[data-tw-start-note]');
+    if (twStartNote) twStartNote.hidden = !tw;
+    const twStartTail = root.querySelector<HTMLElement>('[data-tw-start-tail]');
+    if (twStartTail) {
+      twStartTail.hidden = !tw;
+      const input = twStartTail.querySelector('input');
+      if (input) {
+        input.checked = twHostStartTail;
+        input.disabled = busy;
+      }
+    }
     framePointerB.classList.toggle('cur', device.frameView !== 'tool');
     frameToolB.classList.toggle('cur', device.frameView === 'tool');
     frameViewRow.hidden = !device.pointerOffset?.enabled;
@@ -1246,9 +1377,23 @@ function moveTab(ed: Editor): HTMLElement {
   posPickListeners.get(ed)!.add(syncClickB);
   syncClickB();
   const modeRow = buildFrameViewRow().row;
-  const setO = h('button', { class: 'btn', title: t('Werkstück-Nullpunkt an die aktuelle Position legen'), onclick: () => machine.send(fw().setOrigin) }, t('Ursprung hier setzen')) as HTMLButtonElement;
+  const setO = h('button', {
+    class: 'btn',
+    title: t('Werkstück-Nullpunkt an die aktuelle Position legen'),
+    onclick: () => {
+      if (device.fw === 'topwisdom' || !fw().setOrigin) {
+        notify(t('TopWisdom: Werkursprung am Bedienfeld setzen (Origin). App-Home fährt 0x2C nach (0,0).'), true);
+        return;
+      }
+      machine.send(fw().setOrigin);
+    },
+  }, t('Ursprung hier setzen')) as HTMLButtonElement;
   const clearO = h('button', { class: 'btn', title: t('Werkstück-Nullpunkt auf den Maschinen-Nullpunkt zurücksetzen'), onclick: () => fw().clearOrigin && machine.send(fw().clearOrigin!) }, t('Ursprung löschen')) as HTMLButtonElement;
-  const unlock = h('button', { class: 'btn', title: t('Alarm aufheben'), onclick: () => fw().unlock && machine.send(fw().unlock!) }, t('Entsperren')) as HTMLButtonElement;
+  const unlock = h('button', {
+    class: 'btn',
+    title: t('Alarm aufheben'),
+    onclick: () => fw().unlock && machine.send(fw().unlock!),
+  }, t('Entsperren')) as HTMLButtonElement;
   // Z (nur mit motorischer Z-Achse): eigene Schrittweite/Geschwindigkeit, strenge Gates, kein Fokusbezug
   const zst = { step: 0.1, speed: 60 };
   const zKnown = () => {
@@ -1286,6 +1431,11 @@ function moveTab(ed: Editor): HTMLElement {
   const zNote = h('div', { class: 'note' }, t('Z+/Z− verfahren die Achse in Steuerungsrichtung (unabhängig von „Z+ fährt Richtung Material“). Freiraum prüfen. Hinweis Kopfkamera: Nach einer Z-Fahrt stimmt der Maßstab des Kamera-Overlays nicht mehr.'));
   const fire = fireControls(() => device, () => openDeviceDialog(ed, device, undefined, 'fire'));
   const macros = macroRow(() => device, (id) => openDeviceDialog(ed, device, undefined, 'macros', id), (m, e) => notify(m, e));
+  const twAbsNote = h(
+    'div',
+    { class: 'note' },
+    t('TopWisdom: Pfeile = relativ (D2). ⌖ / Auswahl / Klickposition / G0 = absolut (0x2C/85) — laserfrei. App-Position folgt D1 12; das Bedienfeld-LCD aktualisiert sich oft nur bei Tasten am Panel.'),
+  );
   root.append(
     pos,
     h('div', { class: 'move-row' }, pad,
@@ -1294,6 +1444,7 @@ function moveTab(ed: Editor): HTMLElement {
         h('label', {}, 'mm/min'), speed,
       ),
     ),
+    twAbsNote,
     zSection,
     zNote,
     h('div', { class: 'move-buttons' },
@@ -1331,8 +1482,22 @@ function moveTab(ed: Editor): HTMLElement {
     // Der Zeiger-Modus ist kein Fahrbefehl und bleibt immer verstellbar.
     modeRow.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = false));
     syncClickB();
+    const isTw = device.fw === 'topwisdom';
+    twAbsNote.hidden = !isTw;
+    if (isTw) {
+      // Keep clickable when connected so the tip explains panel Origin vs App Home.
+      setO.title = t('TopWisdom: Werkursprung am Bedienfeld setzen (Origin). App-Home fährt 0x2C nach (0,0).');
+      setO.disabled = !machine.connected || machine.running || machine.fire.locked;
+    } else if (!fw().setOrigin) {
+      setO.disabled = true;
+    }
     if (!fw().clearOrigin) clearO.disabled = true;
     if (!fw().unlock) unlock.disabled = true;
+    else if (isTw) {
+      unlock.title = t('TopWisdom Soft-Reset / 复位 ($X → 0x4D). Alarm löschen am Panel ggf. zusätzlich nötig.');
+      unlock.disabled = !machine.connected || machine.running || machine.fire.locked;
+    }
+    fire.root.hidden = isTw;
     fire.refresh();
     macros.refresh();
   };
@@ -1349,6 +1514,13 @@ function consoleTab(ed: Editor): HTMLElement {
   const root = h('div', { class: 'console-tab' });
   const log = h('div', { class: 'console-log' });
   const input = h('input', { type: 'text', placeholder: t('Befehl, z. B. $I oder G0 X10'), spellcheck: false }) as HTMLInputElement;
+  const syncConsolePh = () => {
+    input.placeholder = device.fw === 'topwisdom'
+      ? t('TopWisdom: $H, $J=G91…, G0/$J=G90 abs (0x2C) — kein $$/$I')
+      : t('Befehl, z. B. $I oder G0 X10');
+  };
+  syncConsolePh();
+  deviceListeners.add(syncConsolePh);
   const history: string[] = [];
   let hi = 0;
   input.addEventListener('keydown', (e) => {
@@ -1376,9 +1548,15 @@ function consoleTab(ed: Editor): HTMLElement {
     quickRow.textContent = '';
     const f = fw();
     if (device.fw === 'marlin') quickRow.append(quick('M115', 'M115', t('Firmware-Version')), quick('M114', 'M114', t('Position')), quick('M503', 'M503', t('Einstellungen anzeigen')));
-    else {
+    else if (device.fw === 'topwisdom') {
+      const h = fw().home || '$H';
+      quickRow.append(
+        quick(h, h, t('Werkursprung (0x2C)')),
+        quick('$X', '$X', t('Soft-Reset / 复位 (0x4D)')),
+      );
+    } else {
       if (f.unlock) quickRow.append(quick(f.unlock, f.unlock, t('Entsperren')));
-      quickRow.append(quick(f.home, f.home, t('Referenzfahrt')));
+      if (f.home) quickRow.append(quick(f.home, f.home, t('Referenzfahrt')));
       if (device.fw !== 'smoothie') quickRow.append(quick('$I', '$I', t('Version und Gerät')), quick('$$', '$$', t('Einstellungen anzeigen')));
     }
     quickRow.append(h('button', { class: 'btn', title: t('Konsole leeren'), onclick: () => (log.textContent = '') }, t('Leeren')));
@@ -1455,6 +1633,8 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   text(t('Name'), () => d.name, (v) => (d.name = v));
   text(t('Dateiname für Controller-Uploads'), () => d.uploadName ?? '', (v) => (d.uploadName = v.trim() || undefined));
   bool(t('Dateiname hochzählen'), () => d.uploadIncrement ?? false, (v) => (d.uploadIncrement = v), t('Pro Upload _2, _3 … anhängen (braucht eine Ziffer im Namen). Aus = überschreiben wie bisher.'));
+  const twUploadNote = h('div', { class: 'note wide' }, t('TopWisdom: Name der .out-Datei auf dem Bedienfeld (max. 24 Zeichen, A–Z / 0–9 / _ / -). Leer = KIZAMU.'));
+  rows.push(twUploadNote);
   bool(t('Start sperren'), () => d.startLocked ?? false, (v) => (d.startLocked = v), t('Start- und Rahmen-Buttons bleiben gesperrt, bis die Sperre hier aufgehoben wird.'));
   const sMaxRef: { el?: HTMLInputElement; lab?: HTMLElement } = {};
   const fwSel = h('select', {
@@ -1463,6 +1643,19 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
       d.fw = (e.target as HTMLSelectElement).value as Firmware;
       // Leistungsskala mitziehen, wenn sie noch dem Standard der alten Firmware entsprach
       if (d.sMax === old.sMax && sMaxRef.el) ((d.sMax = FIRMWARES[d.fw].sMax), (sMaxRef.el.value = String(d.sMax)));
+      if (d.fw === 'topwisdom') {
+        d.baud = 19200;
+        d.dtr = true;
+        d.homeOnConnect = false;
+        d.frameLaser = false;
+        d.fireEnabled = false;
+        d.returnHome = false;
+        d.finishMode = 'stay';
+        d.zAxis = false;
+        d.conn = 'serial';
+        if (!d.ruidaOrigin) d.ruidaOrigin = 'top-right';
+        if (d.rotary) d.rotary.enabled = false;
+      }
       readBtn.disabled = !canRead();
       syncFw();
     },
@@ -1480,15 +1673,28 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
     sMaxRef.lab = lab;
     nonRuidaEls.push(lab, el);
   }
+  const originEls: HTMLElement[] = [];
+  const twOriginNote = h('div', { class: 'note wide' }, t('TopWisdom: Ordnet KizamuBeam (Ursprung vorne links) dem Panel-Werkursprung zu. Bei verdrehten Ecken hier umstellen und neu verbinden.'));
   {
-    const ruidaHead = head('Ruida DSP');
-    const origLab = h('label', { title: t('Ecke des Arbeitsbereichs, in der die Ruida-Steuerung ihren Maschinennullpunkt (0, 0) hat') }, t('Maschinennullpunkt'));
-    const origSel = h('select', { onchange: (e: Event) => (d.ruidaOrigin = (e.target as HTMLSelectElement).value as RuidaOrigin) },
+    const origLab = h('label', { title: t('Ecke des Arbeitsbereichs, in der die Steuerung ihren Werkursprung (0, 0) hat — bei TL-410C oft hinten rechts. Nach Ändern neu verbinden.') }, t('Maschinennullpunkt'));
+    const origSel = h('select', {
+      onchange: (e: Event) => {
+        d.ruidaOrigin = (e.target as HTMLSelectElement).value as RuidaOrigin;
+        if (d.fw === 'topwisdom' && machine.connected && d.id === device.id) {
+          notify(t('Maschinennullpunkt geändert — bitte trennen und neu verbinden, damit Move/Frame stimmen.'), true);
+        }
+      },
+    },
       h('option', { value: 'top-right', selected: (d.ruidaOrigin ?? 'top-right') === 'top-right' }, t('Hinten rechts (Standard)')),
       h('option', { value: 'top-left', selected: d.ruidaOrigin === 'top-left' }, t('Hinten links')),
       h('option', { value: 'bottom-left', selected: d.ruidaOrigin === 'bottom-left' }, t('Vorne links')),
       h('option', { value: 'bottom-right', selected: d.ruidaOrigin === 'bottom-right' }, t('Vorne rechts')),
     );
+    rows.push(origLab, origSel, twOriginNote);
+    originEls.push(origLab, origSel);
+  }
+  {
+    const ruidaHead = head('Ruida DSP');
     const magicLab = h('label', { title: t('Byte-Verschleierung für .rd-Dateien und Direktverbindung (meist 0x88 für RDC6442/RDC6445)') }, t('Paket-Codierung (Magic)'));
     const magicSel = h('select', { onchange: (e: Event) => (d.ruidaMagic = (e.target as HTMLSelectElement).value as RuidaMagic) },
       h('option', { value: 'auto', selected: (d.ruidaMagic ?? '88') === 'auto' }, t('Automatisch erkennen')),
@@ -1503,8 +1709,8 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
       h('option', { value: 'both', selected: d.ruidaLaser === 'both' }, t('Laser 1 + 2')),
     );
     const ruidaNote = h('div', { class: 'note wide' }, t('Ruida-Direktsteuerung ist experimentell: Vor dem ersten Auftrag Fahrtrichtungen, Nullpunkt und Rahmen prüfen. Für den Dateiexport über RDWorks oder USB-Stick genügt „.rd speichern“.'));
-    rows.push(origLab, origSel, magicLab, magicSel, laserLab, laserSel, ruidaNote);
-    ruidaEls.push(ruidaHead, origLab, origSel, magicLab, magicSel, laserLab, laserSel, ruidaNote);
+    rows.push(ruidaHead, magicLab, magicSel, laserLab, laserSel, ruidaNote);
+    ruidaEls.push(ruidaHead, magicLab, magicSel, laserLab, laserSel, ruidaNote);
   }
   head(t('Lasermodul'));
   {
@@ -1532,9 +1738,17 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   const rapid = num(t('Eilgang (mm/min)'), () => d.rapid, (v) => (d.rapid = v));
   const accel = num(t('Beschleunigung (mm/s²)'), () => d.accel, (v) => (d.accel = v));
   optNum(t('Leerfahrt über Leeres (mm/min)'), () => d.whitespaceSpeed, (v) => (d.whitespaceSpeed = v), t('Höhere Verfahrgeschwindigkeit über leeren Bildbereichen (nur GRBL/Marlin/FluidNC). Leer oder 0 = Eilgang wie bisher.'), 100000);
-  bool(t('Nach dem Job zurück zum Start'), () => d.returnHome, (v) => (d.returnHome = v));
+  const returnHomeLab = h('label', { title: t('Nach dem Job zurück zum Start') }, t('Nach dem Job zurück zum Start'));
+  const returnHomeCb = h('input', {
+    type: 'checkbox',
+    checked: d.returnHome,
+    onchange: (e: Event) => (d.returnHome = (e.target as HTMLInputElement).checked),
+  }) as HTMLInputElement;
+  const returnHomeSpan = h('span', {}, returnHomeCb);
+  rows.push(returnHomeLab, returnHomeSpan);
+  const finishEls: HTMLElement[] = [returnHomeLab, returnHomeSpan];
   {
-    const modeLabel = t('Ziel nach dem Job');
+    const modeLab = h('label', { title: t('Wohin der Kopf nach dem Job fährt (nur Absolut- und Benutzer-Position).') }, t('Ziel nach dem Job'));
     const modeSel = h('select', { onchange: (e: Event) => { d.finishMode = (e.target as HTMLSelectElement).value as FinishMode; syncFinishXY(); } },
       h('option', { value: 'start', selected: (d.finishMode ?? (d.returnHome === false ? 'stay' : 'start')) === 'start' }, t('Zum Laserstart')),
       h('option', { value: 'origin', selected: (d.finishMode ?? '') === 'origin' }, t('Zum Ursprung (0,0)')),
@@ -1552,9 +1766,12 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
       for (const el of [xLab, xEl, yLab, yEl]) el.style.display = show ? '' : 'none';
     };
     modeSel.addEventListener('change', syncFinishXY);
-    rows.push(h('label', { title: t('Wohin der Kopf nach dem Job fährt (nur Absolut- und Benutzer-Position).') }, modeLabel), modeSel, xLab, xEl, yLab, yEl);
+    rows.push(modeLab, modeSel, xLab, xEl, yLab, yEl);
+    finishEls.push(modeLab, modeSel, xLab, xEl, yLab, yEl);
     syncFinishXY();
   }
+  const twFinishNote = h('div', { class: 'note wide' }, t('TopWisdom: .out trägt Design-Pfade, platziert am Bedienfeld. Rückfahrt/Ziel nach dem Job entfällt — Kopf bleibt wo er ist.'));
+  rows.push(twFinishNote);
   head(t('Achsen'));
   bool(t('Motorische Z-Achse vorhanden'), () => d.zAxis, (v) => (d.zAxis = v), t('Layer dürfen den Fokus verschieben (Z-Versatz, tiefer je Durchgang). Z fährt relativ zur Höhe beim Start und am Ende zurück.'));
   optNum(t('Materialhöhe (mm)'), () => d.zMaterial, (v) => (d.zMaterial = v), t('Vertrag für den Z-Verfahrweg: warnt, wenn der Fokus tiefer als das Material fahren würde. 0 oder leer = kein Vertrag.'));
@@ -1599,10 +1816,12 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   machine.ports().then((ps) => ps.forEach((p) => portList.append(h('option', { value: p.name }, p.description || p.name)))).catch(() => {});
   const baudLab = h('label', {}, t('Baudrate'));
   const baud = h('select', { onchange: (e: Event) => (d.baud = Number((e.target as HTMLSelectElement).value)) },
-    ...[57600, 115200, 230400, 250000, 460800, 921600].map((b) => h('option', { value: String(b), selected: b === d.baud }, String(b))),
+    ...[19200, 57600, 115200, 230400, 250000, 460800, 921600].map((b) => h('option', { value: String(b), selected: b === d.baud }, String(b))),
   );
   rows.push(baudLab, baud);
   nonRuidaEls.push(baudLab, baud);
+  const twBaudNote = h('div', { class: 'note wide' }, t('TopWisdom: Fest 19200 8N1 (DTR an). Baudrate und Netzanschluss entfallen.'));
+  rows.push(twBaudNote);
   const dtrLab = h('label', { title: t('DTR-Signal beim Öffnen der USB-Schnittstelle. Auto = unverändert (heutiges Verhalten).') }, t('DTR-Signal'));
   const dtrSel = h('select', { onchange: (e: Event) => {
     const v = (e.target as HTMLSelectElement).value;
@@ -1619,7 +1838,9 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
     class: 'btn small', title: t('FluidNC-Steuerungen im lokalen Netzwerk suchen'),
     onclick: () => import('./fluidncDialog').then((m) => m.openDiscovery(d.httpPort || 80, (host) => ((d.host = host), (hostIn.value = host)))),
   }, t('Suchen …'));
-  rows.push(h('label', {}, t('WLAN-Adresse')), h('span', { class: 'conn-row' }, hostIn, fluidDiscoverBtn));
+  const wlanLab = h('label', {}, t('WLAN-Adresse'));
+  const wlanSpan = h('span', { class: 'conn-row' }, hostIn, fluidDiscoverBtn);
+  rows.push(wlanLab, wlanSpan);
   {
     const rPortTitle = t('UDP-Zielport der Ruida-Steuerung (Standard 50200)');
     const rPortLab = h('label', { title: rPortTitle }, t('UDP-Datenport'));
@@ -1711,7 +1932,16 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
     rows.push(bufLab, bufRow, bufNote);
     nonRuidaEls.push(bufLab, bufRow, bufNote);
   }
-  bool(t('Beim Verbinden referenzieren'), () => d.homeOnConnect, (v) => (d.homeOnConnect = v), t('Nach dem Verbinden eine Referenzfahrt starten'));
+  const homeOnLab = h('label', { title: t('Nach dem Verbinden eine Referenzfahrt starten') }, t('Beim Verbinden referenzieren'));
+  const homeOnCb = h('input', {
+    type: 'checkbox',
+    checked: d.homeOnConnect,
+    onchange: (e: Event) => (d.homeOnConnect = (e.target as HTMLInputElement).checked),
+  }) as HTMLInputElement;
+  const homeOnSpan = h('span', {}, homeOnCb);
+  rows.push(homeOnLab, homeOnSpan);
+  const twHomeNote = h('div', { class: 'note wide' }, t('TopWisdom: Kein GRBL-Home beim Verbinden. Home in der App = Werkursprung (0x2C), nicht Maschinen-Endschalter.'));
+  rows.push(twHomeNote);
   rows.push(h('label', { title: t('Ohne Endschalter bietet der Assistent „Laser einrichten“ keine Referenzfahrt an') }, t('Endschalter')), h('select', { onchange: (e: Event) => (d.limitSwitches = (e.target as HTMLSelectElement).value as Device['limitSwitches']) },
     h('option', { value: 'unknown', selected: d.limitSwitches === 'unknown' }, t('Unbekannt')),
     h('option', { value: 'yes', selected: d.limitSwitches === 'yes' }, t('Vorhanden')),
@@ -1720,13 +1950,28 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   newTab(t('Rahmen & Zeiger'));
   head(t('Rahmen'));
   num(t('Geschwindigkeit (mm/min)'), () => d.frameSpeed, (v) => (d.frameSpeed = v));
-  bool(t('Mit Laser (schwach)'), () => d.frameLaser, (v) => (d.frameLaser = v), t('Rahmen mit niedriger Leistung sichtbar machen'));
-  num(t('Leistung (%)'), () => d.framePower, (v) => (d.framePower = Math.min(100, v)));
+  const frameLaserLab = h('label', { title: t('Rahmen mit niedriger Leistung sichtbar machen') }, t('Mit Laser (schwach)'));
+  const frameLaserCb = h('input', {
+    type: 'checkbox',
+    checked: d.frameLaser,
+    onchange: (e: Event) => (d.frameLaser = (e.target as HTMLInputElement).checked),
+  }) as HTMLInputElement;
+  const frameLaserSpan = h('span', {}, frameLaserCb);
+  rows.push(frameLaserLab, frameLaserSpan);
+  const framePowerLab = h('label', {}, t('Leistung (%)'));
+  const framePowerEl = numInput('', (v) => (d.framePower = Math.min(100, v)));
+  framePowerEl.value = String(d.framePower);
+  rows.push(framePowerLab, framePowerEl);
+  const twFrameNote = h('div', { class: 'note wide' }, t('TopWisdom: Rahmen in der App fährt laserfrei (D2). Schwachen Laser-Rahmen gibt es hier nicht — Panel „Range“ für die Kontur.'));
+  rows.push(twFrameNote);
   num(t('Wiederholen höchstens (min)'), () => d.frameRepeatMinutes, (v) => (d.frameRepeatMinutes = v), t('„Rahmen wiederholen“ endet nach dieser Zeit von selbst'));
-  head(t('Testfeuer im Bewegen-Fenster'));
+  const fireHead = head(t('Testfeuer im Bewegen-Fenster'));
   const fireRows = fireSettings(d);
   const fireTabIndex = tabs.length - 1;
+  const fireEls = fireRows.rows.filter((r): r is Exclude<(typeof fireRows.rows)[number], string> => typeof r !== 'string');
   rows.push(...fireRows.rows);
+  const twFireNote = h('div', { class: 'note wide' }, t('TopWisdom: Kein App-Testfeuer — Maschine ohne Chiller; Laser-an / Pulse / Start mit Leistung gelten als ungetestet (Software nimmt sie als korrekt an). Nur laserfreie Freigaben (jog / Rahmen / S=0-Transfer).'));
+  rows.push(twFireNote);
   // Rotpunkt-Zeiger (Issue #213): Versatz je Gerät, mit visueller Darstellung statt Vorzeichenrätsel
   head(t('Rotpunkt-Zeiger (Pointer-Offset)'));
   if (!d.pointerOffset) d.pointerOffset = { x: 0, y: 0, enabled: false }; // Altgeräte aus localStorage/Presets ohne Feld
@@ -1824,11 +2069,52 @@ export function openDeviceDialog(ed: Editor, target: Device = device, onDone?: (
   }
   const syncFw = () => {
     const isRuida = d.fw === 'ruida';
+    const isTw = d.fw === 'topwisdom';
     for (const el of ruidaEls) el.hidden = !isRuida;
-    for (const el of nonRuidaEls) el.hidden = isRuida;
+    for (const el of originEls) el.hidden = !(isRuida || isTw);
+    twOriginNote.hidden = !isTw;
+    // TopWisdom is serial-only; GRBL/FluidNC connection knobs (baud, DTR, buffer, scripts, …) do not apply
+    for (const el of nonRuidaEls) el.hidden = isRuida || isTw;
+    twUploadNote.hidden = !isTw;
+    twBaudNote.hidden = !isTw;
+    twHomeNote.hidden = !isTw;
+    twFrameNote.hidden = !isTw;
+    twFireNote.hidden = !isTw;
+    twFinishNote.hidden = !isTw;
+    for (const el of finishEls) el.hidden = isTw;
+    homeOnLab.hidden = isTw;
+    homeOnSpan.hidden = isTw;
+    frameLaserLab.hidden = isTw;
+    frameLaserSpan.hidden = isTw;
+    framePowerLab.hidden = isTw;
+    framePowerEl.hidden = isTw;
+    fireHead.hidden = isTw;
+    for (const el of fireEls) el.hidden = isTw;
+    wlanLab.hidden = isTw;
+    wlanSpan.hidden = isTw;
     connTcpOpt.textContent = isRuida ? t('Netzwerk (UDP)') : t('WLAN (Telnet)');
-    connWsOpt.hidden = isRuida;
-    fluidDiscoverBtn.hidden = isRuida;
+    connWsOpt.hidden = isRuida || isTw;
+    connTcpOpt.hidden = isTw;
+    fluidDiscoverBtn.hidden = isRuida || isTw;
+    if (isTw) {
+      d.baud = 19200;
+      d.dtr = true;
+      d.homeOnConnect = false;
+      d.frameLaser = false;
+      d.fireEnabled = false;
+      d.zAxis = false;
+      d.returnHome = false;
+      d.finishMode = 'stay';
+      d.conn = 'serial';
+      if (!d.ruidaOrigin) d.ruidaOrigin = 'top-right';
+      if (d.rotary) d.rotary.enabled = false;
+      connSel.value = 'serial';
+      baud.value = '19200';
+      dtrSel.value = 'on';
+      homeOnCb.checked = false;
+      frameLaserCb.checked = false;
+      returnHomeCb.checked = false;
+    }
     if (isRuida && d.conn === 'ws') {
       d.conn = 'tcp';
       connSel.value = 'tcp';
@@ -2358,7 +2644,7 @@ export async function openPreview(ed: Editor, src?: JobSource) {
         warn,
         h('div', { class: 'note' }, t('Mausrad zoomt, Ziehen verschiebt, Doppelklick passt ein. Die Zeit ist eine Schätzung aus Eilgang und Beschleunigung in den Geräteeinstellungen.')),
         h('div', { class: 'dialog-buttons' },
-          h('button', { class: 'btn', onclick: () => saveGCode(ed, src) }, device.fw === 'ruida' ? t('.rd speichern') : t('G-Code speichern')),
+          h('button', { class: 'btn', onclick: () => saveGCode(ed, src) }, device.fw === 'ruida' ? t('.rd speichern') : device.fw === 'topwisdom' ? t('.out speichern') : t('G-Code speichern')),
           h('button', { class: 'btn primary', onclick: () => dlg.close() }, t('Schließen')),
         ),
       ),
