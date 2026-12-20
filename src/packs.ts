@@ -167,6 +167,8 @@ export function sanitizeDevice(raw: unknown, where: string): PresetEntry {
   const junction = numIn(r.junction, 0.001, 1);
   if (junction !== undefined) p.junction = junction;
   if (r.conn === 'serial' || r.conn === 'tcp' || r.conn === 'ws') p.conn = r.conn;
+  // Serial virtual TL-410C port only (same loopback rule as VM hosts).
+  if (typeof r.port === 'string' && r.port.trim() === 'kizamubeam-tl410c-virtual') p.port = r.port.trim();
   const tcpPort = numIn(r.tcpPort, 1, 65535);
   if (tcpPort !== undefined) p.tcpPort = Math.round(tcpPort);
   const wsPort = numIn(r.wsPort, 1, 65535);
@@ -174,6 +176,12 @@ export function sanitizeDevice(raw: unknown, where: string): PresetEntry {
   if (r.airCmd === 'M7' || r.airCmd === 'M8') p.airCmd = r.airCmd;
   if (r.limitSwitches === 'yes' || r.limitSwitches === 'no' || r.limitSwitches === 'unknown') p.limitSwitches = r.limitSwitches;
   if (typeof r.homeOnConnect === 'boolean') p.homeOnConnect = r.homeOnConnect;
+  if (typeof r.dtr === 'boolean') p.dtr = r.dtr;
+  if (typeof r.uploadName === 'string') {
+    const stem = r.uploadName.replace(/\.out$/i, '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
+    if (stem) p.uploadName = stem;
+  }
+  if (typeof r.uploadIncrement === 'boolean') p.uploadIncrement = r.uploadIncrement;
   const frameSpeed = numIn(r.frameSpeed, 10, 200_000);
   if (frameSpeed !== undefined) p.frameSpeed = frameSpeed;
   if (isLoopbackHost(r.host)) p.host = r.host.trim();

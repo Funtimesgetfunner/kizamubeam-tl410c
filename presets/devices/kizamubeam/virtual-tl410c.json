@@ -1,0 +1,24 @@
+{
+  "id": "kizamubeam.virtual-tl410c",
+  "vendor": "KizamuBeam",
+  "name": "KizamuBeam Virtual Machine (TL-410C)",
+  "fw": "topwisdom",
+  "bedW": 700,
+  "bedH": 500,
+  "ruidaOrigin": "top-right",
+  "conn": "serial",
+  "port": "kizamubeam-tl410c-virtual",
+  "baud": 19200,
+  "dtr": true,
+  "uploadName": "KIZAMU",
+  "homeOnConnect": false,
+  "limitSwitches": "no",
+  "zAxis": false,
+  "sMax": 100,
+  "laser": {
+    "type": "co2",
+    "wavelength": 10600
+  },
+  "source": "Virtual TL-410C for testing without hardware; same TopWisdom serial driver as shop COM. Port listed like the KizamuBeam Virtual Machine serial/TCP presets",
+  "checked": "2026-12-19"
+}

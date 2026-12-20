@@ -1,0 +1,27 @@
+{
+  "id": "generic.topwisdom-tl410c",
+  "name": {
+    "de": "TopWisdom TL-410C (USB)",
+    "en": "TopWisdom TL-410C (USB)",
+    "it": "TopWisdom TL-410C (USB)",
+    "es": "TopWisdom TL-410C (USB)",
+    "pt-BR": "TopWisdom TL-410C (USB)"
+  },
+  "fw": "topwisdom",
+  "bedW": 700,
+  "bedH": 500,
+  "ruidaOrigin": "top-right",
+  "conn": "serial",
+  "baud": 19200,
+  "dtr": true,
+  "uploadName": "KIZAMU",
+  "homeOnConnect": false,
+  "limitSwitches": "no",
+  "zAxis": false,
+  "sMax": 100,
+  "laser": {
+    "type": "co2",
+    "wavelength": 10600
+  },
+  "source": "Shop TL-410C RE (msi COM3 @ 19200 8N1); panel work area 700×500 mm; KizamuBeam topwisdom driver"
+}

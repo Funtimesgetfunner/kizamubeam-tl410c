@@ -17,6 +17,7 @@ KizamuBeam spricht direkt mit dem Controller deines Lasers und sendet G-Code ode
 | **Smoothieware** | USB | Zeilenweise gesendet; Leistung von 0 bis 1 |
 | **xTool (USB)** | USB | xTool-D1-Familie; erkennt der Einrichtungsassistent. Den Status liest KizamuBeam nur im Leerlauf, daher gilt der Job als fertig, sobald die letzte Zeile angenommen ist. Noch nicht am Gerät getestet |
 | **Ruida DSP** | Netzwerk (UDP 50200/50207), USB-Seriell, `.rd`-Dateiexport | RDC6442G/S, RDC6445G, RDC6332G, KT332N und kompatible CO₂-Controller; binärer `.rd`-Export/-Import, Direktsteuerung, Speichern benannter Jobs im Controller-Speicher, Rahmen und Joggen |
+| **TopWisdom TL-410C** | USB-Seriell (19200 8N1), `.out`-Dateiexport | Verbinden, Status, Joggen, Fahren, laserfreier Rahmen und Stopp. **Start ist deaktiviert** (kein Röhrenfeuer). `.out` speichern und In Steuerung speichern schreiben den Job weiter. Ein virtueller TL-410C-Port steht zum Testen bereit. |
 
 Drehachsen (Rollen oder Futter, am Y-Anschluss oder als eigene Achse), motorisierte Z-Achse und Air Assist werden unterstützt.
 
@@ -26,7 +27,7 @@ Beim Anlegen eines Geräts füllen Vorlagen für verbreitete Laser Arbeitsbereic
 
 ## (Noch) nicht unterstützt
 
-- **Andere DSP-Controller** (etwa Trocen/AWC, TopWisdom oder Leetro): noch nicht unterstützt.
+- **Andere DSP-Controller** (etwa Trocen/AWC oder Leetro): noch nicht unterstützt.
 - **Galvo-Laser**: nicht unterstützt.
 - **Laser mit proprietärem Protokoll**, etwa manche xTool-Modelle, die nur über das Netzwerkprotokoll des Herstellers sprechen.
 

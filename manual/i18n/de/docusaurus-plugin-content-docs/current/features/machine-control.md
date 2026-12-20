@@ -127,7 +127,7 @@ Die **Konsole** zeigt die Meldungen der Steuerung und lässt dich Befehle senden
 
 ## G-Code speichern
 
-**Laser → G-Code speichern …** schreibt den Job in eine Datei, etwa um ihn von einer SD-Karte oder mit einem anderen Programm auszuführen. Bei einem Ruida-Gerät schreibt **Laser → .rd speichern …** stattdessen eine Ruida-Jobdatei.
+**Laser → G-Code speichern …** schreibt den Job in eine Datei, etwa um ihn von einer SD-Karte oder mit einem anderen Programm auszuführen. Bei einem Ruida-Gerät schreibt **Laser → .rd speichern …** stattdessen eine Ruida-Jobdatei. Bei einem TopWisdom-Gerät schreibt **Laser → .out speichern …** einen TopWisdom-Job; **Start** bleibt deaktiviert.
 
 ## Geräte und Geräteeinstellungen
 
@@ -162,7 +162,7 @@ Mit einer FluidNC-Steuerung bietet **Laser → FluidNC**:
 
 ## Steuerungen
 
-KizamuBeam arbeitet mit FluidNC, GRBL 1.1, grblHAL, Marlin, Smoothieware, der xTool-D1-Familie über USB und Ruida-DSP-Steuerungen. Die Schaltflächen für Referenzfahrt, Verfahren, Ursprung und Konsole passen sich der Steuerung an. Einzelheiten und getestete Laser stehen unter [Maschinenkompatibilität](../reference/machine-compatibility.md).
+KizamuBeam arbeitet mit FluidNC, GRBL 1.1, grblHAL, Marlin, Smoothieware, der xTool-D1-Familie über USB, Ruida-DSP- und TopWisdom-TL-410C-Steuerungen. Bei TopWisdom bleibt Start deaktiviert. Die Schaltflächen für Referenzfahrt, Verfahren, Ursprung und Konsole passen sich der Steuerung an. Einzelheiten und getestete Laser stehen unter [Maschinenkompatibilität](../reference/machine-compatibility.md).
 
 ## Drehachse und entfernte Laser
 

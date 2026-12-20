@@ -125,7 +125,7 @@ La **Console** mostra i messaggi del controller e permette di inviare comandi, c
 
 ## Salvare il G-code
 
-**Laser → Salva GCode …** scrive il lavoro in un file, per esempio per eseguirlo da una scheda SD o con un altro programma. Con un dispositivo Ruida, **Laser → Salva .rd …** scrive invece un file di lavoro Ruida.
+**Laser → Salva GCode …** scrive il lavoro in un file, per esempio per eseguirlo da una scheda SD o con un altro programma. Con un dispositivo Ruida, **Laser → Salva .rd …** scrive invece un file di lavoro Ruida. Con un dispositivo TopWisdom, **Laser → Salva .out …** scrive un lavoro TopWisdom; **Start** resta disabilitato.
 
 ## Dispositivi e impostazioni del dispositivo
 
@@ -160,7 +160,7 @@ Con un controller FluidNC, **Laser → FluidNC** offre:
 
 ## Controller
 
-KizamuBeam funziona con FluidNC, GRBL 1.1, grblHAL, Marlin, Smoothieware, la famiglia xTool D1 via USB e i controller Ruida DSP. I pulsanti per azzeramento, movimento, origine e console si adattano al controller. Dettagli e laser provati in [Compatibilità delle macchine](../reference/machine-compatibility.md).
+KizamuBeam funziona con FluidNC, GRBL 1.1, grblHAL, Marlin, Smoothieware, la famiglia xTool D1 via USB, i controller Ruida DSP e TopWisdom TL-410C. Su TopWisdom Start resta disabilitato. I pulsanti per azzeramento, movimento, origine e console si adattano al controller. Dettagli e laser provati in [Compatibilità delle macchine](../reference/machine-compatibility.md).
 
 ## Asse rotante e laser remoti
 

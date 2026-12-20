@@ -25,7 +25,7 @@ export { sanitizeRuidaFilename };
 
 export type StartFrom = 'absolute' | 'user' | 'current';
 
-export type Firmware = 'fluidnc' | 'grbl' | 'grblhal' | 'marlin' | 'smoothie' | 'xtool' | 'ruida';
+export type Firmware = 'fluidnc' | 'grbl' | 'grblhal' | 'marlin' | 'smoothie' | 'xtool' | 'ruida' | 'topwisdom';
 export type RuidaOrigin = 'top-right' | 'top-left' | 'bottom-left' | 'bottom-right';
 export type RuidaMagic = 'auto' | '88' | '11' | '38';
 export type RuidaLaser = '1' | '2' | 'both';
@@ -108,6 +108,23 @@ export const FIRMWARES: Record<Firmware, FirmwareInfo> = {
     setOrigin: 'G92 X0 Y0',
     clearOrigin: 'G92.1',
     read: 'ruida',
+    overrides: false,
+  },
+  // TopWisdom TL-410C over USB serial. Jog/frame/stop via the Session; Start stays disabled.
+  // laserOn/frameOn empty: no GRBL M3 path. Test fire is disabled for this firmware.
+  topwisdom: {
+    ...GRBL_BASE,
+    label: 'TopWisdom (TL-410C)',
+    sMax: 100,
+    sync: true,
+    laserOn: [],
+    frameOn: [],
+    footer: [],
+    home: '$H',
+    unlock: '$X',
+    setOrigin: '',
+    clearOrigin: null,
+    read: null,
     overrides: false,
   },
 };
@@ -377,12 +394,31 @@ export const DEFAULT_DEVICE: Device = {
 /** Built-in presets for new devices live in presets/devices (one JSON file per device), see packs.ts presetList */
 export function newDevice(preset: Partial<Device> & { fw: Firmware }): Device {
   const fw = FIRMWARES[preset.fw];
+  const tw = preset.fw === 'topwisdom';
   return {
     ...DEFAULT_DEVICE,
     host: preset.fw === 'fluidnc' ? 'fluidnc.local' : '',
     sMax: fw.sMax,
+    // TL-410C shop defaults (USB 19200); panel work area 700×500. Overlay via ...preset.
+    ...(tw
+      ? {
+          baud: 19200,
+          dtr: true as const,
+          conn: 'serial' as const,
+          bedW: 700,
+          bedH: 500,
+          ruidaOrigin: 'top-right' as const,
+          homeOnConnect: false,
+          frameLaser: false,
+          fireEnabled: false,
+          limitSwitches: 'no' as const,
+          zAxis: false,
+          returnHome: false,
+          finishMode: 'stay' as const,
+        }
+      : {}),
     ...preset,
-    rotary: { ...DEFAULT_ROTARY, ...preset.rotary },
+    rotary: { ...DEFAULT_ROTARY, ...preset.rotary, ...(tw ? { enabled: false } : {}) },
     pointerOffset: { ...DEFAULT_DEVICE.pointerOffset, ...preset.pointerOffset },
     ...(preset.laser ? { laser: { ...preset.laser } } : {}),
     id: `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -413,6 +449,19 @@ export function loadDevices(): DeviceStore {
         delete (migrated as { optimize?: boolean }).optimize;
         if (migrated.macros !== undefined) migrated.macros = normalizeMacros(migrated.macros);
         if (migrated.macroVars !== undefined) migrated.macroVars = normalizeMacroVars(migrated.macroVars);
+        if (migrated.fw === 'topwisdom') {
+          migrated.baud = 19200;
+          migrated.dtr = true;
+          migrated.conn = 'serial';
+          migrated.homeOnConnect = false;
+          migrated.frameLaser = false;
+          migrated.fireEnabled = false;
+          migrated.zAxis = false;
+          migrated.returnHome = false;
+          migrated.finishMode = 'stay';
+          migrated.rotary = { ...migrated.rotary, enabled: false };
+          if (!migrated.ruidaOrigin) migrated.ruidaOrigin = 'top-right';
+        }
         return migrated;
       });
       if (st.devices.length) {
@@ -612,7 +661,7 @@ export function zJogLines(d: Device, dz: number, f: number): string[] {
 /** Hold-to-Jog wird nur unterstützt, wenn die Firmware $J-Joggen nutzt (derzeit nur `grbl`).
  *  Bei anderen Firmwares bleibt es beim Einzelschritt pro Klick (heutiges Verhalten). */
 export function jogHoldSupported(d: Device): boolean {
-  return FIRMWARES[d.fw].jog === grblJog;
+  return d.fw !== 'topwisdom' && FIRMWARES[d.fw].jog === grblJog;
 }
 
 /** Langer $J-Vorschub für Hold-to-Jog: Schrittweite mal Faktor, Drehachse wie jogLines skaliert.
@@ -2851,6 +2900,9 @@ export async function buildJob(inp: JobInput): Promise<Job> {
         warnings.push(t('Laser-Ablauf: Eigener G-Code in „{name}“ entfällt bei Ruida.', { name: nodeName(id) }));
         return [];
       }
+      if (device.fw === 'topwisdom') {
+        warnings.push(t('Laser-Ablauf: Eigener G-Code in „{name}“ wirkt bei TopWisdom nur auf Extents/Leistung (.out), nicht als gestreamter Pfad.', { name: nodeName(id) }));
+      }
       const bad = checkCustomGcode(lines, device.sMax);
       if (bad.length) throw new Error(t('Laser-Ablauf, Knoten „{name}“: {why}', { name: nodeName(id), why: bad.join(' ') }));
       return [`; ${asciiComment(nodeName(id))}`, ...lines];
@@ -3266,7 +3318,7 @@ export function gcodeInserts(mv: Moves, d: Device, zs = zInserts(mv, d), dw = dw
  */
 export const META_PREFIX = '; KZB1';
 
-export function gcodeLines(mv: Moves, d: Device, est: Estimate, airList: number[], header: string[], annotate = false): GCode {
+export function gcodeLines(mv: Moves, d: Device, est: Estimate, airList: number[], header: string[], annotate = false, layerOf?: (i: number) => Layer): GCode {
   const lines: string[] = [...header];
   const times: number[] = header.map(() => 0);
   // Die Kopfzeilen enden mit dem Start-Skript; dessen Zeilen gehören zum Startabschnitt.
@@ -3294,6 +3346,7 @@ export function gcodeLines(mv: Moves, d: Device, est: Estimate, airList: number[
   const subAt = (i: number) => (mv.sub && i < mv.sub.length ? mv.sub[i] : -1);
   let bodyStarted = false;
   let lastGroup = '';
+  let lastTwLayer = '';
   for (let i = 0; i < mv.n; i++) {
     const x = mv.x[i],
       y = mv.y[i];
@@ -3355,6 +3408,20 @@ export function gcodeLines(mv: Moves, d: Device, est: Estimate, airList: number[
       if (key !== lastGroup) {
         lastGroup = key;
         lines.push(`${META_PREFIX} layer ${mv.layer[i]} sub ${subAt(i)}`);
+        times.push(i ? est.t[i - 1] : 0);
+        origins.push('meta');
+      }
+    }
+    if (d.fw === 'topwisdom' && mv.layer[i] >= 0) {
+      const key = `${mv.layer[i]}:${subAt(i)}`;
+      if (key !== lastTwLayer) {
+        lastTwLayer = key;
+        const L = layerOf?.(mv.layer[i]);
+        const sMin = L ? Math.max(0, Math.min(L.minPower, L.power)) : undefined;
+        const sMax = L ? Math.max(0, L.power) : undefined;
+        const pw = sMin !== undefined && sMax !== undefined ? ` sMin=${sMin} sMax=${sMax}` : '';
+        const iv = L && L.mode === 'fill' && Number.isFinite(L.interval) && L.interval > 0 ? ` interval=${L.interval}` : '';
+        lines.push(`;KB_TW_LAYER=${mv.layer[i]} sub=${subAt(i)}${pw}${iv}`);
         times.push(i ? est.t[i - 1] : 0);
         origins.push('meta');
       }
@@ -3439,7 +3506,9 @@ export async function prepareGCode(
     return { id: null, lines: null, ruida: bytes, count: 1, times: new Float64Array([est.total]), total: est.total };
   }
   const header = gcodeHeader(job, d, est, name);
-  if (hasNative()) {
+  // TopWisdom Save/upload needs G-code lines in JS (`;KB_TW_LAYER=`) so Rust can
+  // emit N path layers. Native prepare only returns an opaque id — not enough for `.out`.
+  if (hasNative() && d.fw !== 'topwisdom') {
     try {
       const { mv, t } = rotaryMoves(job.moves, d, job.bounds, est.t);
       const zs = zInserts(mv, d);
@@ -3454,7 +3523,7 @@ export async function prepareGCode(
     }
   }
   const r = rotaryMoves(job.moves, d, job.bounds, est.t);
-  const g = gcodeLines(r.mv, d, { ...est, t: r.t! }, job.air, header);
+  const g = gcodeLines(r.mv, d, { ...est, t: r.t! }, job.air, header, false, layerOf);
   return { id: null, lines: g.lines, count: g.lines.length, times: g.times, total: g.total };
 }
 
