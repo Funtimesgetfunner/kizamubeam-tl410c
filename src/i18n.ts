@@ -130,6 +130,7 @@ const BACKEND_MESSAGES = [
   'Nicht verbunden',
   'Verbindung getrennt',
   'Keine Schnittstelle gewählt',
+  'TopWisdom unterstützt derzeit nur USB-Seriell (COM).',
   'Während ein Job läuft, sind keine Befehle möglich.',
   'Es läuft bereits ein Job.',
   'Testfeuer nicht unterstützt',

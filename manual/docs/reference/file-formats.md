@@ -19,6 +19,7 @@ description: Which files KizamuBeam opens, imports and exports.
 | Adobe Illustrator (`.ai`) | Files from Illustrator 9 onwards (they contain a PDF version); imported like PDF. |
 | LightBurn projects (`.lbrn2`) | Shapes, images, groups and layer settings. **File → Open** makes a new project, **Import** inserts into the current one. |
 | Ruida jobs (`.rd`) | Binary Ruida files (`0x88`, `0x11`, `0x38`): vector paths, layer speed, min/max power and air assist. |
+| TopWisdom jobs (`.out`) | XOR-encoded TopWisdom files: import places a rectangle from the job extents. |
 | RDWorks projects (`.rld`) | RDWorks V8 projects: layers with colour, output, speed, power and scan interval; paths, pictures, text outlines and groups. New, not yet checked with many real files. |
 | 3D models: STL, OBJ | Turned into a layered or rib model of flat parts. |
 
@@ -34,6 +35,7 @@ description: Which files KizamuBeam opens, imports and exports.
 | Adobe Illustrator (`.ai`) | Same PDF-compatible file; opens in Illustrator, Inkscape and Affinity; several pages side by side as artboards |
 | G-code (`.gcode`, `.nc`) | **Laser → Save GCode …** for the selected device |
 | Ruida (`.rd`) | **Laser → Save .rd …** when a Ruida device is selected |
+| TopWisdom (`.out`) | **Laser → Save .out …** when a TopWisdom device is selected. Start stays disabled. |
 | PNG | **Save Processed Bitmap**: an image exactly as it would be lasered |
 
 Texts are exported as outlines.

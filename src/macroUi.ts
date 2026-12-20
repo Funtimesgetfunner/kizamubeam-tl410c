@@ -37,7 +37,7 @@ export function macroBlocker(d: Device): string | null {
   if (d.fw === 'ruida') return t('Ruida-Steuerungen verwenden keinen G-Code. Makros sind hier nicht verfügbar.');
   if (!machine.connected || machine.running) return t('Nicht verbunden oder Maschine beschäftigt.');
   if (active) return t('Es läuft bereits ein Makro.');
-  if (d.fw !== 'marlin' && machine.status.state !== 'Idle') return t('Makros nur bei Stillstand (Idle).');
+  if (d.fw !== 'marlin' && d.fw !== 'topwisdom' && machine.status.state !== 'Idle') return t('Makros nur bei Stillstand (Idle).');
   return null;
 }
 
@@ -51,6 +51,9 @@ export async function runMacro(d: Device, m: Macro, notify: (msg: string, error?
   if (!lines.length) return notify(t('Makro „{name}“ enthält keine Befehle.', { name }), true);
   if (lines.length > MAX_MACRO_LINES) return notify(t('Makro „{name}“ hat mehr als {n} Zeilen.', { name, n: MAX_MACRO_LINES }), true);
   const laser = laserOnLines(lines);
+  if (laser.length && d.fw === 'topwisdom') {
+    return notify(t('Makro „{name}“: Laser-Befehle entfallen bei TopWisdom (kein App-Testfeuer / keine Chiller-Freigabe).', { name }), true);
+  }
   if (laser.length && !await confirmAsync(t('⚠ Achtung') + '\n\n' + t('Das Makro „{name}“ schaltet den Laser ein:', { name }) + '\n' + laser.join('\n') + '\n\n' + t('Schutzbrille tragen und Freiraum prüfen. Makro trotzdem ausführen?'), { focus: 'cancel' })) return;
   // Gates again: the confirmation may have taken a while
   const again = macroBlocker(d);

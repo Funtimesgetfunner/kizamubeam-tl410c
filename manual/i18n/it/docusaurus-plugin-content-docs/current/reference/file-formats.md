@@ -19,6 +19,7 @@ description: Quali file KizamuBeam apre, importa ed esporta.
 | Adobe Illustrator (`.ai`) | File da Illustrator 9 in poi (contengono una versione PDF); importati come PDF. |
 | Progetti LightBurn (`.lbrn2`) | Forme, immagini, gruppi e impostazioni dei livelli. **File → Apri** crea un nuovo progetto, **Importa** inserisce in quello attuale. |
 | Lavori Ruida (`.rd`) | File binari Ruida (`0x88`, `0x11`, `0x38`): percorsi vettoriali, velocità, potenza min/max e assistenza aria dei livelli. |
+| Lavori TopWisdom (`.out`) | File TopWisdom con codifica XOR: l'importazione inserisce un rettangolo dalle dimensioni del lavoro. |
 | Progetti RDWorks (`.rld`) | Progetti di RDWorks V8: livelli con colore, uscita, velocità, potenza e interlinea; percorsi, immagini, testo come contorni e gruppi. Nuovo, non ancora verificato con molti file reali. |
 | Modelli 3D: STL, OBJ | Diventano un modello a strati o a costole fatto di parti piane. |
 
@@ -34,6 +35,7 @@ description: Quali file KizamuBeam apre, importa ed esporta.
 | Adobe Illustrator (`.ai`) | Lo stesso file compatibile PDF; si apre in Illustrator, Inkscape e Affinity; più pagine affiancate come tavole da disegno |
 | G-code (`.gcode`, `.nc`) | **Laser → Salva GCode …** per il dispositivo selezionato |
 | Ruida (`.rd`) | **Laser → Salva .rd …** quando è selezionato un dispositivo Ruida |
+| TopWisdom (`.out`) | **Laser → Salva .out …** quando è selezionato un dispositivo TopWisdom. Start resta disabilitato. |
 | PNG | **Salva bitmap elaborato …**: un’immagine esattamente come verrebbe incisa |
 
 I testi vengono esportati come contorni.
